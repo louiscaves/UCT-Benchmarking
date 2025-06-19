@@ -11,7 +11,7 @@ from scipy.optimize import linear_sum_assignment
 
 def orbit_association(truth, est, propagator):
     """
-    Associates a list of estimated state vectors with a list of truth ones via linear sum assignment.
+    Associates a list of candidate state vectors with a list of reference ones via linear sum assignment.
     This is globally optimized, so the lowest possible error assignments are performed for all estimates.
     
     Args:
@@ -44,6 +44,12 @@ def orbit_association(truth, est, propagator):
     truth_states = truth[state_cols].values
     truth_covs = truth['cov_matrix'].values
     truth_satnos = truth['satNo'].values
+
+    # satellite parameters
+    mass = truth['mass'].values
+    area = truth['crossSection'].values
+    drag = truth['dragCoefficient'].values
+    solar = truth['solarCoefficient'].values
     
     # Cost matrix for assignment
     cost_matrix = np.zeros((n_est, n_truth))
@@ -52,10 +58,12 @@ def orbit_association(truth, est, propagator):
        t_cov = truth_covs[j]
        t_epoch = truth_epochs[j]
 
-       dt_vec = np.array([(e - t_epoch).total_seconds() for e in est_epochs])
+       #dt_vec = np.array([(e - t_epoch).total_seconds() for e in est_epochs])
+       # define satellite parameters for propagation function
+       satPars = [mass[j],area[j],drag[j],solar[j]]
 
        propagated_states = np.array([
-           propagator(t_state, t_cov, t_epoch, dt)[0] for dt in dt_vec
+           propagator(t_state, t_cov, t_epoch, e, 0, satPars) for e in est_epochs
        ])
 
        deltas = est_states - propagated_states

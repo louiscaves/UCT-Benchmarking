@@ -18,6 +18,10 @@
 
 #def  MonteCarloPropagation(stateVector,covariance,initialEpoch,finalEpoch,N=0,satelliteMass=1000,crossSectionalArea=13.873,dragCoefficient=0.0,solarCoefficient=0.0345417):
 def  MonteCarloPropagation(stateVector,covariance,initialEpoch,finalEpoch,N=0,satelliteParameters = [1000,13.873,0.0,0.0345417]):
+        
+    import numpy as np
+    from datetime import datetime
+
     #unpack parameters list
     satelliteMass, crossSectionalArea, dragCoefficient, solarCoefficient = satelliteParameters
     # Typecast inputs to floats
@@ -25,9 +29,11 @@ def  MonteCarloPropagation(stateVector,covariance,initialEpoch,finalEpoch,N=0,sa
     crossSectionalArea = float(crossSectionalArea)
     dragCoefficient = float(dragCoefficient)
     solarCoefficient = float(solarCoefficient)
-    
-    import numpy as np
-    from datetime import datetime
+    # Convert km to meters if necessary (if radius < 100,000)
+    if np.linalg.norm(stateVector[0:3]) < 100000:
+        stateVector = stateVector * 1000
+        covariance = 1e9 * covariance
+        convertFlag = True
 
     # Set up orekit enviornment, import orekit classes
     import orekit
@@ -161,6 +167,9 @@ def  MonteCarloPropagation(stateVector,covariance,initialEpoch,finalEpoch,N=0,sa
     finalMeanState = propagator_num.propagate(finalAbsDate)
     pvT = finalMeanState.getPVCoordinates()
     finalStateVector = np.concatenate((np.array(pvT.getPosition().toArray()),np.array(pvT.getVelocity().toArray())))
+    # Convert back to km if initial state was given in km
+    if convertFlag:
+        finalStateVector = 1e-3 * finalStateVector
 
 
     # Propagate Monte Carlo Sample points
@@ -193,6 +202,9 @@ def  MonteCarloPropagation(stateVector,covariance,initialEpoch,finalEpoch,N=0,sa
         else:
             finalCovariance = np.cov(np.array(MCstates).transpose())
 
+        # Conver Covariance if necessary
+        if convertFlag:
+            finalCovariance = 1e-9 * finalCovariance
         # Return final state vector and covariance
         return finalStateVector, finalCovariance
     else:

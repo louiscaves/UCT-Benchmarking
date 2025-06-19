@@ -48,9 +48,11 @@ def orbit_association(truth, est, propagator):
     # satellite parameters
     mass = truth['mass'].values
     area = truth['crossSection'].values
-    drag = truth['dragCoefficient'].values
-    solar = truth['solarCoefficient'].values
-    
+    drag = truth['dragCoeff'].values
+    solar = truth['solarRadPressCoeff'].values
+    #drag = truth['dragCoefficient'].values
+    #solar = truth['solarCoefficient'].values
+
     # Cost matrix for assignment
     cost_matrix = np.zeros((n_est, n_truth))
     for j in range(n_truth):
@@ -62,9 +64,13 @@ def orbit_association(truth, est, propagator):
        # define satellite parameters for propagation function
        satPars = [mass[j],area[j],drag[j],solar[j]]
 
-       propagated_states = np.array([
-           propagator(t_state, t_cov, t_epoch, e, 0, satPars) for e in est_epochs
-       ])
+       try:
+        propagated_states = np.array([
+            propagator(t_state, t_cov, t_epoch, e, 0, satPars) for e in est_epochs
+        ])
+       except:
+          print(j)
+          continue
 
        deltas = est_states - propagated_states
        errors = np.linalg.norm(deltas, axis=1)

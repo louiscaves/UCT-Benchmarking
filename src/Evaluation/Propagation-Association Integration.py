@@ -4,6 +4,7 @@
 import pandas as pd
 import statistical_analysis as s
 import os
+import time
 
 from orbit_association import orbit_association
 from PropagationFunction import MonteCarloPropagation
@@ -21,4 +22,7 @@ referenceData = pd.read_csv(ref_path)
 referenceData=s.generate_cov(referenceData)
 candidateData=pd.read_csv(cand_path)
 
+start = time.time()
 associated_states, results, bogus_states = orbit_association(referenceData,candidateData,MonteCarloPropagation)
+end = time.time()
+print(end-start)

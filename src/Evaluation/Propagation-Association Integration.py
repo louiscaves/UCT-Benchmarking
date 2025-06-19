@@ -5,6 +5,7 @@ import pandas as pd
 import statistical_analysis as s
 import os
 import time
+import numpy as np
 
 from orbit_association import orbit_association
 from PropagationFunction import MonteCarloPropagation
@@ -26,3 +27,8 @@ start = time.time()
 associated_states, results, bogus_states = orbit_association(referenceData,candidateData,MonteCarloPropagation)
 end = time.time()
 print(end-start)
+
+# Save results to .csv file to be used for other intergration tasks without needing to invoke this code
+associated_states.to_csv('associatedStates.csv',index=False)
+bogus_states.to_csv('orbitAssociationBogusStates.csv',index=False)
+pd.DataFrame([results]).to_csv('orbitAssociationResults.csv',index=False)

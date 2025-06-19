@@ -9,14 +9,13 @@
 # 
 ## Outputs
 # finalStateVector: 6x1 numpy array, state vector at final epoch
-# finalCovariance (ifN>1): 6x6 numpy array, covariance of sample points at finalEpoch
+# finalCovariance (if N>1): 6x6 numpy array, covariance of sample points at finalEpoch
 # 
 ## Dependencies
 # numpy
 # datetime
 # orekit - function will initialize orekit VM and load current parameters
 
-#def  MonteCarloPropagation(stateVector,covariance,initialEpoch,finalEpoch,N=0,satelliteMass=1000,crossSectionalArea=13.873,dragCoefficient=0.0,solarCoefficient=0.0345417):
 def  MonteCarloPropagation(stateVector,covariance,initialEpoch,finalEpoch,N=0,satelliteParameters = [1000,13.873,0.0,0.0345417]):
         
     import numpy as np
@@ -56,27 +55,15 @@ def  MonteCarloPropagation(stateVector,covariance,initialEpoch,finalEpoch,N=0,sa
     from orekit import JArray_double
     from org.orekit.orbits import OrbitType
     from org.orekit.utils import IERSConventions
-    from org.orekit.forces.gravity import NewtonianAttraction
     from org.orekit.forces.gravity import ThirdBodyAttraction
     from org.orekit.bodies import CelestialBodyFactory
-    from org.orekit.models.earth import ReferenceEllipsoid
     from org.orekit.forces.radiation import SolarRadiationPressure, IsotropicRadiationSingleCoefficient
     from org.orekit.bodies import OneAxisEllipsoid
     from org.orekit.models.earth.atmosphere.data import CssiSpaceWeatherData
     from org.orekit.models.earth.atmosphere import NRLMSISE00
     from org.orekit.forces.drag import IsotropicDrag
     from org.orekit.forces.drag import DragForce
-
-    # Unused inports (consider removing)
-    '''from org.orekit.orbits import PositionAngleType
-    from org.orekit.utils import DoubleArrayDictionary
-    from org.hipparchus.linear import Array2DRowRealMatrix
-    from org.hipparchus.linear import Array2DRowRealMatrix, MatrixUtils # Import MatrixUtils for identity matrix
-    from org.orekit.propagation import StateCovarianceMatrixProvider
-    from org.orekit.propagation import StateCovariance
-    from org.orekit.propagation.integration import AdditionalDerivativesProvider
-    from org.orekit.propagation import AdditionalDataProvider'''
-    
+   
 
     # Convert Python datetime to orekit AbsoluteDate
     utc = TimeScalesFactory.getUTC()
@@ -116,8 +103,6 @@ def  MonteCarloPropagation(stateVector,covariance,initialEpoch,finalEpoch,N=0,sa
     # Set up numerical integrator (tolerances can be changed to arguments if needed)
     minStep = 0.0001
     maxStep = 1000.0
-    initStep = 60.0
-    positionTolerance = 1.0
 
     # Create Vector3D objects for position and velocity
     initial_position = Vector3D(float(stateVector[0]), float(stateVector[1]), float(stateVector[2]))
@@ -126,16 +111,9 @@ def  MonteCarloPropagation(stateVector,covariance,initialEpoch,finalEpoch,N=0,sa
     initial_orbit = CartesianOrbit(initial_pv, inertial_frame, initialAbsDate, mu)
     initial_state = SpacecraftState(initial_orbit,float(satelliteMass))
 
-    # Set tolerances and define integrator type
-    tolerances = NumericalPropagator.tolerances(positionTolerance, 
-                                            initial_orbit, 
-                                            initial_orbit.getType())
-    
+    # Set tolerances and define integrator type  
     integrator = DormandPrince853Integrator(minStep, maxStep, 10e-14, 10e-12)
-    '''JArray_double.cast_(tolerances[0]),
-        JArray_double.cast_(tolerances[1]))
-    integrator.setInitialStepSize(initStep)'''
-    
+ 
     propagator_num = NumericalPropagator(integrator)
     propagator_num.setOrbitType(OrbitType.CARTESIAN)
 
@@ -179,7 +157,7 @@ def  MonteCarloPropagation(stateVector,covariance,initialEpoch,finalEpoch,N=0,sa
         MCstates = []
         failedProps = 0
         for state_vector in MCpoints:
-            try:
+            try: # Catch inside ellipsoid errors (satellite decays to inside earth radius)
                 # Set initial state for each sample point
                 initial_position = Vector3D(float(state_vector[0]), float(state_vector[1]), float(state_vector[2]))
                 initial_velocity = Vector3D(float(state_vector[3]), float(state_vector[4]), float(state_vector[5]))
@@ -192,17 +170,16 @@ def  MonteCarloPropagation(stateVector,covariance,initialEpoch,finalEpoch,N=0,sa
                 finalMCstate = propagator_num.propagate(finalAbsDate)
                 pvT = finalMCstate.getPVCoordinates()
                 MCstates.append(np.concatenate((np.array(pvT.getPosition().toArray()),np.array(pvT.getVelocity().toArray()))))
-            except orekit.JavaError as e:
+            except orekit.JavaError as e: # Skip failed point, continue with rest of sample point
                 failedProps +=1
                 continue
         print(failedProps)
-        if not MCstates: # Check if MCstates is empty
-            #print("All propagations failed")
+        if not MCstates: # Check if MCstates is empty (all propagations failed)
             finalCovariance = 0
         else:
             finalCovariance = np.cov(np.array(MCstates).transpose())
 
-        # Conver Covariance if necessary
+        # Conver Covariance if necessary (m^2 -> km^2)
         if convertFlag:
             finalCovariance = 1e-9 * finalCovariance
         # Return final state vector and covariance

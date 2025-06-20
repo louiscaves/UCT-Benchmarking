@@ -13,7 +13,7 @@ from collections import Counter
 urllib3.disable_warnings()
 
 
-def dummy(truth_data_filename, blind_data_filename): 
+def dummy(truth_data_filename, blind_data_filename):     
     #parse dataset and truthobs csv
     truth_obs = pd.read_csv(truth_data_filename)
     blindObs = pd.read_csv(blind_data_filename) # don't need this unless we improve the dummy

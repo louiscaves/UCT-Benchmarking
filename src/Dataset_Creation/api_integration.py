@@ -241,7 +241,7 @@ def discosweb_query(token, params, data='objects', version=2):
 
     Args:
         token (string): Your ESA Discosweb access token. If you don't have one, generate one at https://discosweb.esoc.esa.int/tokens.
-        params (dict): A dictionary of search parameters in the form {'parameter': 'value'}. Please read https://discosweb.esoc.esa.int/apidocs/v2 for formatting.
+        params (dict): A string of search parameters in the form "searchTerm1&searchTerm2". Please read https://discosweb.esoc.esa.int/apidocs/v2 for formatting.
         data (string): The requested data type from Discosweb. Defaults to "objects".
         version (int): The requested Discosweb API version. Defaults to version 2.
 
@@ -253,27 +253,24 @@ def discosweb_query(token, params, data='objects', version=2):
         HTTPError: If login or query fails.
     """
     
-    if not (isinstance(token,str) and isinstance(data,str) and isinstance(params,dict) and isinstance(version,int)):
-        raise TypeError(f"Expected (string, dict, string, int), got ({type(token).__name__}, {type(params).__name__}, {type(data).__name__}, {type(version).__name__}) instead.")
+    if not (isinstance(token,str) and isinstance(data,str) and isinstance(params,str) and isinstance(version,int)):
+        raise TypeError(f"Expected (string, string, string, int), got ({type(token).__name__}, {type(params).__name__}, {type(data).__name__}, {type(version).__name__}) instead.")
     
     URL = 'https://discosweb.esoc.esa.int'
     
     auth = {'Authorization': f'Bearer {token}', 'DiscosWeb-Api-Version':  str(version)}
     
-    if any(k.lower() == "format" for k in params):
-        params = {k: v for k,v in params.items() if k.lower() != "format"}
-    
     resp = requests.get(
         f'{URL}/api/{data}',
         headers=auth,
-        params=params,
+        params={'filter':params},
         )
     
     if resp.status_code != 200:
         if resp.status_code == 429:
             raise requests.exceptions.HTTPError(resp, "Query failed due to API rate limit (429). Slow down!")
         else:
-            raise requests.exceptions.HTTPError(resp, "Query failed for unknown reason ("+resp.status_code+"); double-check login info and query parameters.")
+            raise requests.exceptions.HTTPError(resp, "Query failed for unknown reason ("+str(resp.status_code)+"); double-check login info and query parameters.")
     return pd.DataFrame(resp.json()["data"])
 
 def celestrak_satcat():
@@ -322,7 +319,7 @@ def celestrak_query(params, table='gp'):
         )
     
     if resp.status_code != 200:
-        raise requests.exceptions.HTTPError(resp, "Query failed for unknown reason ("+resp.status_code+"); double-check query parameters.")
+        raise requests.exceptions.HTTPError(resp, "Query failed for unknown reason ("+str(resp.status_code)+"); double-check query parameters.")
     return pd.DataFrame(resp.json())
 
 
@@ -495,13 +492,14 @@ def async_UDL_batch_query(token, service, params_list, dt=0.1, count=False, hist
         else:
             raise
 
-def generate_dataset(token, satIDs,timeframe,timeunit,dt=0.1,max_datapoints=0,endTime='now',elsetMode=False):
+def generate_dataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_datapoints=0,endTime='now',elsetMode=False):
     """
     Generates a benchmark  dataset given satellites and various parameters.
     TODO: ENABLE DATA MANIPULATION
     
     Args:
-        token (string): Your UDL Base64 login token. If you don't have one, use UDL_token_gen or the Utilities page of the UDL Help site.
+        UDL_token (string): Your UDL Base64 login token. If you don't have one, use UDL_token_gen or the Utilities page of the UDL Help site.
+        ESA_token (string): Your ESA Discosweb access token. If you don't have one, generate one at https://discosweb.esoc.esa.int/tokens.
         satIDs (numpy Array): List of satellites you wish to pull obs from.
         timeframe (int): Timespan of sweep.
         timeunit (string): Unit of timeframe.
@@ -519,112 +517,145 @@ def generate_dataset(token, satIDs,timeframe,timeunit,dt=0.1,max_datapoints=0,en
         
     Raises:
         TypeError: If input types are incorrect.
-        ClientResponseError: If a query fails.
+        HTTPError/ClientResponseError: If a query fails.
     """
 
+    # Start timing the entire operation
     start_time = time.perf_counter()
     
+    # Determine the time window for observation data based on the user-specified endTime
     if endTime != 'now':
-        sweep_time = datetime_to_UDL(endTime-pd.Timedelta(**{timeunit: timeframe})) + '..' + datetime_to_UDL(endTime)
+        # Construct a UDL time range string from (endTime - timeframe) to endTime
+        sweep_time = datetime_to_UDL(endTime - pd.Timedelta(**{timeunit: timeframe})) + '..' + datetime_to_UDL(endTime)
     else:
+        # Use relative time if 'now' is specified
         sweep_time = '>now-' + str(timeframe) + ' ' + timeunit
-
+    
+    # Prepare a list of parameter dictionaries for each satellite to query observation data
     params_list = [{
         "satNo": str(ID),
         "obTime": sweep_time,
-        "uct": "false",
+        "uct": "false",  # Only real (non-UCT) data
         "dataMode": "REAL",
         "maxResults": max_datapoints
-        } for ID in satIDs]
+    } for ID in satIDs]
+    
+    # Remove 'maxResults' if the user disabled the limit (<= 0)
     if max_datapoints <= 0:
         params_list = [{k: v for k, v in d.items() if k != "maxResults"} for d in params_list]
-
-    obsTruthData = async_UDL_batch_query(token, "eoobservation", params_list, dt)
-
+    
+    # Perform asynchronous UDL query for observational truth data
+    obsTruthData = async_UDL_batch_query(UDL_token, "eoobservation", params_list, dt)
+    
+    # Convert observation times to datetime objects
     obsTruthData["obTime"] = [UDL_to_datetime(t) for t in obsTruthData["obTime"]]
-
-    # Cull sat IDs to ones we got data for
+    
+    # Cull satIDs list to only include those for which data was actually returned
     satIDs = obsTruthData["satNo"].unique()
-
+    
+    # Compute elapsed time for the observation query step
     obs_elapsed_time = time.perf_counter() - start_time
-
+    
+    # If elset mode is enabled, get TLEs for each satellite
     if elsetMode:
-        orbitTruthData = UDL_query(token, "elset/current", {
-            "satNo": ",".join(map(str, satIDs)),
-            })
-        orbitTruthData["elset"] = orbitTruthData.apply(lambda row: parse_TLE(row['line1'], row['line2']), axis=1)
-    else:
-        if dt > 0.05*timeframe:
-            # Pull state vector data
-            orbitTruthData = UDL_query(token, "statevector", {
+        # Use "current" call if allowed, else grab individuals
+        if endTime == 'now':
+            orbitTruthData = UDL_query(UDL_token, "elset/current", {
                 "satNo": ",".join(map(str, satIDs)),
-                "epoch": '>now-' + str(timeframe) + ' ' + timeunit,
-                "uct": "false",
-                "dataMode": "REAL",
-                "sort": "epoch,DESC",
-                })
-        
-            # Cull to most recent sate vector
-            orbitTruthData = orbitTruthData.drop_duplicates(subset='satNo', keep='first')
-        
-            # Check and backfill missing satellites as needed
-            missingIDs = np.setdiff1d(satIDs, orbitTruthData["satNo"].unique())
-            expanded_time = timeframe*2
-            while len(missingIDs) != 0:
-                if endTime !='now':
-                    ex_sweep_time = datetime_to_UDL(endTime-pd.Timedelta(**{timeunit: expanded_time})) + '..' + datetime_to_UDL(endTime)
-                else:
-                    ex_sweep_time = '>now-' + str(expanded_time) + ' ' + timeunit
-                vector = UDL_query(token, "statevector", {
-                    "satNo": ",".join(map(str, missingIDs)),
-                    "epoch": ex_sweep_time,
-                    "uct": "false",
-                    "dataMode": "REAL",
-                    "sort": "epoch,DESC",
-                    })
-                vector = vector.drop_duplicates(subset='satNo', keep='first')
-                
-                orbitTruthData = pd.concat([orbitTruthData,vector])
-                missingIDs = np.setdiff1d(satIDs, orbitTruthData["satNo"].unique())
-
-                expanded_time += timeframe
+            })
         else:
             params_list = [{
                 "satNo": str(ID),
-                "epoch": '<now',
+                "epoch": sweep_time,
                 "uct": "false",
                 "dataMode": "REAL",
                 "sort": "epoch,DESC",
-                } for ID in satIDs]
-
-            orbitTruthData = async_UDL_batch_query(token, "statevector", params_list, dt)
-            
-        orbitTruthData["epoch"] = [UDL_to_datetime(t) for t in orbitTruthData["epoch"]]
-        if not elsetMode and orbitTruthData['satNo'].nunique() < len(orbitTruthData):
-            # Cull dupes
+                "maxResults": 1
+            } for ID in satIDs]
+            orbitTruthData = async_UDL_batch_query(UDL_token, "elset", params_list, dt)
+        # Parse TLEs into usable orbital elements
+        orbitTruthData["elset"] = orbitTruthData.apply(lambda row: parse_TLE(row['line1'], row['line2']), axis=1)
+    else:
+        # If not using TLEs, required to do batch call (no access to statevector/current)
+        params_list = [{
+            "satNo": str(ID),
+            "epoch": sweep_time,
+            "uct": "false",
+            "dataMode": "REAL",
+            "sort": "epoch,DESC",
+        } for ID in satIDs]
+        
+        orbitTruthData = async_UDL_batch_query(UDL_token, "statevector", params_list, dt)
+    
+        # Remove duplicate state vectors and prioritize ones with covariance
+        if orbitTruthData['satNo'].nunique() < len(orbitTruthData):
             df = orbitTruthData.copy()
+            # Create helper column to track presence of covariance
             df['has_cov'] = df['eqCov'].notna() | df['cov'].notna()
             df_sorted = df.sort_values(by='epoch', ascending=False)
+    
+            # Select latest row with valid covariance if available, otherwise just the latest
             def _select_row(group):
                 valid_rows = group[group['has_cov']]
                 if not valid_rows.empty:
                     return valid_rows.iloc[0]
                 else:
                     return group.iloc[0]
-            
+    
             orbitTruthData = df_sorted.groupby('satNo', group_keys=False).apply(_select_row)
-            orbitTruthData.drop(columns='has_cov')
-        orbit_elapsed_time = time.perf_counter() - obs_elapsed_time - start_time
-            
-    # Generate dataset using truth data
+            orbitTruthData.drop(columns='has_cov', inplace=True, errors='ignore')
+    
+    # Convert epoch times to datetime
+    orbitTruthData["epoch"] = [UDL_to_datetime(t) for t in orbitTruthData["epoch"]]
+    
+    # Format drag coeff and solar rad coeff correctly
+    cols_to_fill = ['dragCoeff', 'solarRadPressCoeff']
+    existing_cols = [col for col in cols_to_fill if col in orbitTruthData.columns]
+    orbitTruthData[existing_cols] = orbitTruthData[existing_cols].fillna(0)
+    
+    # If a satellite has no orbit data, drop it from list and obs
+    satIDs = orbitTruthData["satNo"].unique()
+    obsTruthData = obsTruthData[~obsTruthData['satNo'].isin(satIDs)]
+    
+    # Obtain mass and cross-sectional area from Discosweb
+    params = (
+        "in(satno,(" +
+        ",".join(map(str, satIDs)) +
+        ")"
+        )
+    resp = discosweb_query(ESA_token, params)
+    
+    # Only interested in mass and area
+    keys = ['satno','mass','xSectAvg']
+    supp_data = pd.DataFrame([{k: d.get(k) for k in keys} for d in resp['attributes']])
+    # Rename columns for consistency with orbitTruthData
+    supp_data = supp_data.rename(columns={'satno': 'satNo', 'xSectAvg': 'crossSection'})
+    # Fill any missing values with 0
+    supp_data = supp_data.fillna(0)
+    # Merge into main dataset, ensuring no info is lost
+    orbitTruthData = pd.merge(orbitTruthData, supp_data, on='satNo', how='left')
+    orbitTruthData = orbitTruthData.fillna({
+        'mass': 0,
+        'crossSection': 0
+    })
+    
+    # Compute elapsed time for orbit query step
+    orbit_elapsed_time = time.perf_counter() - obs_elapsed_time - start_time
+    
+    # Generate final dataset from observation data
     dataset = obsTruthData.copy()
-    dataset["uct"] = True
-    dataset = dataset.drop(columns=['satNo', 'idOnOrbit',"origObjectId", "rawFileURI", "createdAt", "trackId", "has_cov"], errors='ignore')
-    dataset = dataset.sample(frac=1).reset_index(drop=True) # For good measure
-
-    # Return datasets
+    dataset["uct"] = True  # Mark these as UCT/"unknown" points
+    
+    # Remove metadata columns that might identify data (silently ignore if any are missing)
+    dataset = dataset.drop(columns=['satNo', 'idOnOrbit', "origObjectId", "rawFileURI", "createdAt", "trackId", "has_cov"], errors='ignore')
+    
+    # Shuffle the dataset for good measure
+    dataset = dataset.sample(frac=1).reset_index(drop=True)
+    
+    # Compute total elapsed time
     total_elapsed_time = time.perf_counter() - start_time
-
-    time_elapsed = {"obs": obs_elapsed_time,"orbit": orbit_elapsed_time,"total": total_elapsed_time}
+    
+    # Collect and return all outputs
+    time_elapsed = {"obs": obs_elapsed_time, "orbit": orbit_elapsed_time, "total": total_elapsed_time}
     
     return dataset, obsTruthData, orbitTruthData, satIDs, time_elapsed

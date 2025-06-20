@@ -6,6 +6,7 @@
 # Does not need to be run every time UCTP is evaluated
 
 # === Import Required Libraries ===
+import numpy as np
 
 # === Import Local Dependencies ===
 import api_integration as api_i
@@ -66,6 +67,16 @@ if api_options['udl']:
     udl_token = api_i.UDL_token_gen(username, password)
 if api_options['spacetrack']:
     spacetrack_token = api_i.spacetrack_token_gen()
+    
+dataset, obsTruthData, orbitTruthData, satIDs, time_info = api_i.generate_dataset(UDL_token, satIDs, timeframe, timeunit)
+
+# Cull to optical only for now (done this way cause UDL doesn't allow filtering on type)
+obsTruthData = obsTruthData[obsTruthData['type'] == 'OPTICAL']
+
+# Save all generated dataframes
+obsTruthData.to_csv("truth_obs.csv", index=False)
+orbitTruthData.to_csv("truth_state_vectors.csv", index=False)
+dataset.to_csv("dataset.csv", index=False)
 
 # Gather state vector data on reference orbits
 

@@ -7,8 +7,8 @@
 # === Import Required Libraries ===
 
 # === Import Local Dependencies ==
-import residual_analysis as ran
-import orbit_association as o_ass
+import residual_analysis
+import orbit_association
 
 # === Main Execution Block ===
 

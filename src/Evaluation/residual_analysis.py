@@ -194,11 +194,11 @@ def state_vector_analysis(truth, estimation):
     
     delta = estimation[state_cols].values - truth[state_cols].values
     #stats[['XPos RMSE','YPos RMSE','ZPos RMSE','XVel RMSE','YVel RMSE','ZVel RMSE']] = np.sqrt(np.mean(delta**2, axis=0))
-    stats['Total RMSE'] = np.sqrt(np.mean(delta**2, axis=1))
+    stats['Total Error Norm'] = np.linalg.norm(delta**2, axis=1)
     delta = estimation[pos_cols].values - truth[pos_cols].values
-    stats['Position RMSE'] = np.sqrt(np.mean(delta**2, axis=1))
+    stats['Position Error Norm'] = np.linalg.norm(delta**2, axis=1)
     delta = estimation[vel_cols].values - truth[vel_cols].values
-    stats['Velocity RMSE'] = np.sqrt(np.mean(delta**2, axis=1))
+    stats['Velocity Error Norm'] = np.linalg.norm(delta**2, axis=1)
     
     
     stats[['XPos Bias','YPos Bias','ZPos Bias','XVel Bias','YVel Bias','ZVel Bias']] = 1/point_size*(estimation[state_cols] - truth[state_cols])

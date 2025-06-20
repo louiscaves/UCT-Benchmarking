@@ -7,6 +7,7 @@
 
 # === Import Required Libraries ===
 import numpy as np
+import os
 
 # === Import Local Dependencies ===
 import api_integration as api_i
@@ -22,6 +23,9 @@ import api_integration as api_i
 # Function to decorrelate Obs
 
 # === Main Execution Block ===
+
+# Fix potential current working dir issues
+os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
 # Somehow select what kind of dataset user wants
 # TODO: For now, we're just using default data/calibration satellites

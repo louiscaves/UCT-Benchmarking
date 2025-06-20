@@ -24,6 +24,14 @@ import api_integration as api_i
 # === Main Execution Block ===
 
 # Somehow select what kind of dataset user wants
+# TODO: For now, we're just using default data/calibration satellites
+satIDs = np.array([1328, 5398, 7646, 8820, 16908, 19751, 20026, 22195, 22314, 22824, 23613, 24876, 25544, 26360, 27566, 27944, 32711, 36508, 39070, 39086, 39504, 40730, 41240, 41335, 42915, 43476, 43477, 43873, 46826, 48859])
+
+timeframe = 7
+timeunit = 'days'
+end_timestamp = 'now'
+
+'''
 api_options = {
     # Source
     "udl": True, 
@@ -59,35 +67,30 @@ api_options = {
     "avg_sat": True,
     "calibration_sat": True
 }
+'''
 
 # Authenticate
-username = input("Username: ")
-password = input("Password: ")
-if api_options['udl']:
-    udl_token = api_i.UDL_token_gen(username, password)
-if api_options['spacetrack']:
-    spacetrack_token = api_i.spacetrack_token_gen()
+# This is Gabriel's login, future pull from operator
+UDL_token = "Z2FicmllbC5sdW5kaW46MjAyNVImY2sjdE1AbjA2MDI="
+ESA_token = "ImUyZWM1M2ViLTRlM2UtNGYwYy05YjBkLTVkZGU2YTAxNzdjYyI.-lBJphYv0O3j0LTEJgU7pcycifQ" 
     
-dataset, obsTruthData, orbitTruthData, satIDs, time_info = api_i.generate_dataset(UDL_token, satIDs, timeframe, timeunit)
+# Perform API call and obtain obs data, reference orbits, and decorrelated dataset
+# This function already handles intersection conflicts
+dataset, obsTruthData, orbitTruthData, satIDs, performance_info = api_i.generate_dataset(UDL_token, ESA_token, satIDs, timeframe, timeunit, endTime=end_timestamp)
 
-# Cull to optical only for now (done this way cause UDL doesn't allow filtering on type)
-obsTruthData = obsTruthData[obsTruthData['type'] == 'OPTICAL']
+# Verify there's enough data for a full set
+ # TODO
 
-# Save all generated dataframes
+# Downsample: if data had a greater number of real obs than data quality selection, remove some at random
+# TODO
+
+# Save all data as csv (input into blackbox)
+# Output is in UDL format for now
+'''
+Insert format once we make changes
+'''
 obsTruthData.to_csv("truth_obs.csv", index=False)
 orbitTruthData.to_csv("truth_state_vectors.csv", index=False)
 dataset.to_csv("dataset.csv", index=False)
 
-# Gather state vector data on reference orbits
-
-
-# Gather observation data on reference orbits
-# Take intersection of data to ensure there are obs and reference state vectors for all included sats.
-# Verify there is enough data for a full set
-# Decorrelate data: remove NoradID / Satellite Number for data to send to UCTP
-# Downsample: if data had a greater number of real obs than data quality selection, remove some at random
-# Output Observations in the json format as follows:
-'''
-format here
-'''
-# UCTP takes output ...
+# Send to UCTP...

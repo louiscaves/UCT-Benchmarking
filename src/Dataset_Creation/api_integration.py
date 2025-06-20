@@ -495,7 +495,6 @@ def async_UDL_batch_query(token, service, params_list, dt=0.1, count=False, hist
 def generate_dataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_datapoints=0,endTime='now',elsetMode=False):
     """
     Generates a benchmark  dataset given satellites and various parameters.
-    TODO: ENABLE DATA MANIPULATION
     
     Args:
         UDL_token (string): Your UDL Base64 login token. If you don't have one, use UDL_token_gen or the Utilities page of the UDL Help site.
@@ -551,7 +550,9 @@ def generate_dataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_
     obsTruthData["obTime"] = [UDL_to_datetime(t) for t in obsTruthData["obTime"]]
     
     # Cull satIDs list to only include those for which data was actually returned
+    requested_sats = len(satIDs)
     satIDs = obsTruthData["satNo"].unique()
+    obs_sats = len(satIDs)
     
     # Compute elapsed time for the observation query step
     obs_elapsed_time = time.perf_counter() - start_time
@@ -591,7 +592,11 @@ def generate_dataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_
         if orbitTruthData['satNo'].nunique() < len(orbitTruthData):
             df = orbitTruthData.copy()
             # Create helper column to track presence of covariance
-            df['has_cov'] = df['eqCov'].notna() | df['cov'].notna()
+            cov_sources = ['eqCov', 'cov']
+            df['has_cov'] = np.any(
+                [df[col].notna() if col in df.columns else pd.Series(False, index=df.index) for col in cov_sources],
+                axis=0
+            )
             df_sorted = df.sort_values(by='epoch', ascending=False)
     
             # Select latest row with valid covariance if available, otherwise just the latest
@@ -603,6 +608,7 @@ def generate_dataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_
                     return group.iloc[0]
     
             orbitTruthData = df_sorted.groupby('satNo', group_keys=False).apply(_select_row)
+            orbitTruthData = orbitTruthData.reset_index(drop=True)
             orbitTruthData.drop(columns='has_cov', inplace=True, errors='ignore')
     
     # Convert epoch times to datetime
@@ -610,18 +616,22 @@ def generate_dataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_
     
     # Format drag coeff and solar rad coeff correctly
     cols_to_fill = ['dragCoeff', 'solarRadPressCoeff']
-    existing_cols = [col for col in cols_to_fill if col in orbitTruthData.columns]
-    orbitTruthData[existing_cols] = orbitTruthData[existing_cols].fillna(0)
+    for col in cols_to_fill:
+        if col not in orbitTruthData.columns:
+            orbitTruthData[col] = 0
+        else:
+            orbitTruthData[col] = orbitTruthData[col].fillna(0)
     
     # If a satellite has no orbit data, drop it from list and obs
     satIDs = orbitTruthData["satNo"].unique()
-    obsTruthData = obsTruthData[~obsTruthData['satNo'].isin(satIDs)]
+    orbit_sats = len(satIDs)
+    obsTruthData = obsTruthData[obsTruthData['satNo'].isin(satIDs)]
     
     # Obtain mass and cross-sectional area from Discosweb
     params = (
         "in(satno,(" +
         ",".join(map(str, satIDs)) +
-        ")"
+        "))"
         )
     resp = discosweb_query(ESA_token, params)
     
@@ -655,7 +665,13 @@ def generate_dataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_
     # Compute total elapsed time
     total_elapsed_time = time.perf_counter() - start_time
     
-    # Collect and return all outputs
-    time_elapsed = {"obs": obs_elapsed_time, "orbit": orbit_elapsed_time, "total": total_elapsed_time}
+    # Collect and return all performance outputs
+    performance_data = {
+        "Observation Collection Time": obs_elapsed_time,
+        "Orbit Collection Time": orbit_elapsed_time, 
+        "Total Runtime": total_elapsed_time,
+        "Desired Satellite Count": requested_sats,
+        "Satellites with Observations": obs_sats,
+        "Observed Satellites with Orbit Information": orbit_sats}
     
-    return dataset, obsTruthData, orbitTruthData, satIDs, time_elapsed
+    return dataset, obsTruthData, orbitTruthData, satIDs, performance_data

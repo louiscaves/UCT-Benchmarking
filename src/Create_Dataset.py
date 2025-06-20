@@ -10,7 +10,7 @@ import numpy as np
 import os
 
 # === Import Local Dependencies ===
-import api_integration as api_i
+from libraries import api_integration as api_i
 # import 
 
 # === Define Functions ===
@@ -93,8 +93,8 @@ dataset, obsTruthData, orbitTruthData, satIDs, performance_info = api_i.generate
 '''
 Insert format once we make changes
 '''
-obsTruthData.to_csv("../data/truth_obs.csv", index=False)
-orbitTruthData.to_csv("../data/truth_state_vectors.csv", index=False)
-dataset.to_csv("../data/dataset.csv", index=False)
+obsTruthData.to_csv("./data/truth_obs.csv", index=False)
+orbitTruthData.to_csv("./data/truth_state_vectors.csv", index=False)
+dataset.to_csv("./data/dataset.csv", index=False)
 
 # Send to UCTP...

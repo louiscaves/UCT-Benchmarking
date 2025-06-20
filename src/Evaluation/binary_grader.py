@@ -19,7 +19,7 @@ from sklearn.metrics import (
 
 urllib3.disable_warnings()
 
-def binaryGrader():
+def binaryGrader(input_filename, truth_filename, ):
     #read output from dummy file and truthobs
     with open('dummy_output.json', 'r') as file:
         data = json.load(file)

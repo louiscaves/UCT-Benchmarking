@@ -13,15 +13,15 @@ from collections import Counter
 urllib3.disable_warnings()
 
 
-def dummy(): 
+def dummy(truth_data_filename, blind_data_filename): 
     #parse dataset and truthobs csv
-    inputData = pd.read_csv("truth_obs.csv")
-    blindObs = pd.read_csv("dataset.csv")
+    truth_obs = pd.read_csv(truth_data_filename)
+    blindObs = pd.read_csv(blind_data_filename) # don't need this unless we improve the dummy
     # print(inputData.head())
     # print(blindObs.head())
 
-    satList = inputData.satNo.unique()
-    obsSatDF = inputData[inputData['satNo'].isin(satList)]
+    satList = truth_obs.satNo.unique()
+    obsSatDF = truth_obs[truth_obs['satNo'].isin(satList)]
 
     index_key = {value: idx for idx, value in enumerate(satList)}
 

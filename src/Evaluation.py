@@ -12,8 +12,8 @@ import json
 import ast
 
 # === Import Local Dependencies ==
+from libraries.readData import readData
 from libraries.propagator import monteCarloPropagator
-from libraries.apiIntegration import generateCov
 from libraries.orbitAssociation import orbitAssociation
 from libraries.residualMetrics import residualMetrics
 #from libraries.binaryMetrics import binaryMetrics
@@ -25,20 +25,7 @@ from libraries.evaluationReport import evaluationReport
 # Fix potential current working dir issues
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
-# Load reference df
-ref_obs = pd.read_csv('./data/ref_obs.csv', dtype={'trackId': str, 'origin': str})
-ref_obs['obTime'] = pd.to_datetime(ref_obs['obTime'])
-ref_orbits = pd.read_csv('./data/ref_orbits.csv')
-ref_orbits['epoch'] = pd.to_datetime(ref_orbits['epoch'])
-ref_orbits['cov_matrix'] = ref_orbits['cov_matrix'].apply(lambda s: np.array(json.loads(s)))
-
-# Load candidate state vector df
-uctp_output = pd.read_json('./data/uctp_output.json')
-uctp_output['epoch'] = pd.to_datetime(uctp_output['epoch'])
-#uctp_output['sourcedData'] = uctp_output['sourcedData'].apply(lambda x: np.array(ast.literal_eval(x)))
-
-# Get covariance matrix added
-uctp_output = generateCov(uctp_output)
+ref_obs, ref_orbits, _, uctp_output = readData('./data/ref_obs.csv','./data/ref_orbits.csv','./data/dataset.csv', './data/uctp_output.json')
 
 # Perform orbit association
 associated_orbits, association_results, nonassociated_orbits = orbitAssociation(ref_orbits, uctp_output, monteCarloPropagator)

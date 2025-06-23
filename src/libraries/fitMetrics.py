@@ -127,13 +127,16 @@ def fitMetrics(ref_obs, mode_df, propFunc, flag):
         # Detemine mean and std of residuals for current state
         mu = np.mean(res)
         sigma = np.std(res)
+        
+        if isinstance(rmse,np.ndarray):
+            rmse = rmse[0]
 
         # Create dictionary of residuals and stats for current state and append to other iterations
         fit_results.append({
             'id': ids.tolist(),
             'Epoch': epochs.tolist(),
             'Residuals': res.squeeze().tolist(),
-            'RMSE': rmse[0],
+            'RMSE': rmse,
             'Mean': mu,
             'std': sigma})
         

@@ -35,11 +35,12 @@ def fitMetrics(ref_obs, mode_df, propFunc, flag):
         xdot = row["xvel"]
         ydot = row["yvel"]
         zdot = row["zvel"]
-        X = np.array([x, y, z, xdot, ydot, zdot]).reshape(-1, 1)
+        X = np.array([x, y, z, xdot, ydot, zdot]) #.reshape(-1, 1)
+        print(X)
         
         # Initialize the satellite parameters
-        m = 0
-        A = 0
+        m = 1000.0
+        A = 10.0
         CD = 0
         CS = 0
 

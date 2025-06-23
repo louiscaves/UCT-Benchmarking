@@ -10,14 +10,14 @@ import json
 import pandas as pd
 from datetime import datetime, timedelta
 
-def evaluationReport(association_results, binary_results, residual_results, fit_ref_results, fit_cand_results):
+def evaluationReport(association_results, binary_results, regression_results, fit_ref_results, fit_cand_results):
     '''
     Generates and saves the PDF/JSON results files containing performance metrics.
     
     Args:
         association_results (Dict): Dict of association metrics.
         binary_results (Pandas DataFrame): Dataframe of binary metrics.
-        residual_results (Pandas DataFrame): Dataframe of residual metrics.
+        regression_results (Pandas DataFrame): Dataframe of residual metrics.
         fit_ref_results (Pandas DataFrame): Dataframe of fit metrics WRT reference orbits.
         fit_cand_results (Pandas DataFrame): Dataframe of fit metrics WRT candidate orbits.
         
@@ -42,7 +42,7 @@ def evaluationReport(association_results, binary_results, residual_results, fit_
     combined_dict = {
         'association_results': association_results,
         'binary_results': _convert_arrays(binary_results).to_dict(orient='records'),
-        'residual_results': _convert_arrays(residual_results).to_dict(orient='records'),
+        'regression_results': _convert_arrays(regression_results).to_dict(orient='records'),
         'fit_ref_results': _convert_arrays(fit_ref_results).to_dict(orient='records'),
         'fit_cand_results': _convert_arrays(fit_cand_results).to_dict(orient='records'),
     }

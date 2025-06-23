@@ -151,7 +151,7 @@ def _is_psd(matrix):
     eigvals = np.linalg.eigvalsh(matrix)  # faster for symmetric matrices
     return np.all(eigvals >= -1e-10)
     
-def residualMetrics(ref, candidate, propagator):
+def regressionMetrics(ref, candidate, propagator):
     """
     Computes various useful statistical scores for state vector residuals.
     

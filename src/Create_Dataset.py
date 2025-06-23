@@ -32,8 +32,8 @@ os.chdir(os.path.dirname(os.path.abspath(__file__)))
 # TODO: For now, we're just using default data/calibration satellites
 satIDs = np.array([1328, 5398, 7646, 8820, 16908, 19751, 20026, 22195, 22314, 22824, 23613, 24876, 25544, 26360, 27566, 27944, 32711, 36508, 39070, 39086, 39504, 40730, 41240, 41335, 42915, 43476, 43477, 43873, 46826, 48859])
 
-timeframe = 1
-timeunit = 'days'
+timeframe = 3
+timeunit = 'hours'
 end_timestamp = 'now'
 
 '''

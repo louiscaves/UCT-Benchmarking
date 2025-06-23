@@ -25,21 +25,27 @@ from libraries.evaluationReport import evaluationReport
 # Fix potential current working dir issues
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
+print("Reading data")
 ref_obs, ref_orbits, _, uctp_output = readData('./data/ref_obs.csv','./data/ref_orbits.csv','./data/dataset.csv', './data/uctp_output.json')
 
 # Perform orbit association
+print("Associating orbits")
 associated_orbits, association_results, nonassociated_orbits = orbitAssociation(ref_orbits, uctp_output, monteCarloPropagator)
 
 # Obtain binary metrics
-#binary_results = binaryMetrics(ref_obs,associated_orbits)
+print("Computing binary metrics")
+binary_results = binaryMetrics(ref_obs,associated_orbits)
 
 # Obtain orbit residual metrics
-#residual_results = residualMetrics(ref_orbits, associated_orbits, monteCarloPropagator)
+print("Computing residual metrics")
+residual_results = residualMetrics(ref_orbits, associated_orbits, monteCarloPropagator)
 
 # Obtain fit metrics
+print("Computing fit metrics")
 fit_cand_results = fitMetrics(ref_obs, uctp_output, monteCarloPropagator, False)
 fit_ref_results = fitMetrics(ref_obs, associated_orbits, monteCarloPropagator, True)
 
 # Output metrics
-#eval = evaluationReport(association_results, binary_results, residual_results, fit_ref_results, fit_cand_results)
+print("Saving...")
+evals = evaluationReport(association_results, binary_results, residual_results, fit_ref_results, fit_cand_results)
 

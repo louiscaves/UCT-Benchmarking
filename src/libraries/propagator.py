@@ -16,7 +16,7 @@
 # datetime
 # orekit - function will initialize orekit VM and load current parameters
 
-def  MonteCarloPropagation(stateVector,covariance,initialEpoch,finalEpoch,N=0,satelliteParameters = [1000,13.873,0.0,0.0345417]):
+def  monteCarloPropagator(stateVector,covariance,initialEpoch,finalEpoch,N=0,satelliteParameters = [1000,13.873,0.0,0.0345417]):
         
     import numpy as np
     from datetime import datetime

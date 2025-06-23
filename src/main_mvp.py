@@ -14,7 +14,7 @@ os.chdir(os.path.dirname(os.path.abspath(__file__)))
 subprocess.run([sys.executable, "Create_Dataset.py"], check=True)
 
 # Run dummy UCTP
-from libraries.dummy_uctp import dummy as UCTP
+from libraries.dummyUCTP import dummy as UCTP
 UCTP("./data/truth_obs.csv", "")
 
 # Run evaluation

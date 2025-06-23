@@ -10,7 +10,7 @@ import numpy as np
 import os
 
 # === Import Local Dependencies ===
-from libraries import api_integration as api_i
+from libraries import apiIntegration as apiI
 # import 
 
 # === Define Functions ===
@@ -80,7 +80,7 @@ ESA_token = "ImUyZWM1M2ViLTRlM2UtNGYwYy05YjBkLTVkZGU2YTAxNzdjYyI.-lBJphYv0O3j0LT
     
 # Perform API call and obtain obs data, reference orbits, and decorrelated dataset
 # This function already handles intersection conflicts
-dataset, obsTruthData, orbitTruthData, satIDs, performance_info = api_i.generate_dataset(UDL_token, ESA_token, satIDs, timeframe, timeunit, endTime=end_timestamp)
+dataset, obsTruthData, orbitTruthData, satIDs, performance_info = apiI.generate_dataset(UDL_token, ESA_token, satIDs, timeframe, timeunit, endTime=end_timestamp)
 
 # Verify there's enough data for a full set
  # TODO
@@ -93,8 +93,8 @@ dataset, obsTruthData, orbitTruthData, satIDs, performance_info = api_i.generate
 '''
 Insert format once we make changes
 '''
-obsTruthData.to_csv("./data/truth_obs.csv", index=False)
-orbitTruthData.to_csv("./data/truth_state_vectors.csv", index=False)
+obsTruthData.to_csv("./data/ref_obs.csv", index=False)
+orbitTruthData.to_csv("./data/ref_orbits.csv", index=False)
 dataset.to_csv("./data/dataset.csv", index=False)
 
 # Send to UCTP...

@@ -8,6 +8,7 @@
 # === Import Required Libraries ===
 import numpy as np
 import os
+import json
 
 # === Import Local Dependencies ===
 from libraries import apiIntegration as apiI
@@ -31,7 +32,7 @@ os.chdir(os.path.dirname(os.path.abspath(__file__)))
 # TODO: For now, we're just using default data/calibration satellites
 satIDs = np.array([1328, 5398, 7646, 8820, 16908, 19751, 20026, 22195, 22314, 22824, 23613, 24876, 25544, 26360, 27566, 27944, 32711, 36508, 39070, 39086, 39504, 40730, 41240, 41335, 42915, 43476, 43477, 43873, 46826, 48859])
 
-timeframe = 7
+timeframe = 1
 timeunit = 'days'
 end_timestamp = 'now'
 
@@ -81,6 +82,7 @@ ESA_token = "ImUyZWM1M2ViLTRlM2UtNGYwYy05YjBkLTVkZGU2YTAxNzdjYyI.-lBJphYv0O3j0LT
 # Perform API call and obtain obs data, reference orbits, and decorrelated dataset
 # This function already handles intersection conflicts
 dataset, obsTruthData, orbitTruthData, satIDs, performance_info = apiI.generate_dataset(UDL_token, ESA_token, satIDs, timeframe, timeunit, endTime=end_timestamp)
+orbitTruthData = apiI.generateCov(orbitTruthData)
 
 # Verify there's enough data for a full set
  # TODO
@@ -93,6 +95,7 @@ dataset, obsTruthData, orbitTruthData, satIDs, performance_info = apiI.generate_
 '''
 Insert format once we make changes
 '''
+orbitTruthData['cov_matrix'] = orbitTruthData['cov_matrix'].apply(lambda arr: json.dumps(arr.tolist()))
 obsTruthData.to_csv("./data/ref_obs.csv", index=False)
 orbitTruthData.to_csv("./data/ref_orbits.csv", index=False)
 dataset.to_csv("./data/dataset.csv", index=False)

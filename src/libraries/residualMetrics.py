@@ -171,8 +171,10 @@ def residualMetrics(ref, candidate, propagator):
         
     """
     # Ensure the reference and candidate datasets have the same number of state vectors
-    if not (ref.shape[0] == candidate.shape[0]):
+    if ref.shape[0] < candidate.shape[0]:
         raise ValueError("Inputs must have same number of vectors.")
+    elif ref.shape[0] > candidate.shape[0]:
+        ref = ref[ref['satNo'].isin(candidate['satNo'])]
     
     # Number of state vectors
     point_size = ref.shape[0]

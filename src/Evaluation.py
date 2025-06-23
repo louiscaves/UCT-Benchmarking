@@ -7,6 +7,8 @@
 # === Import Required Libraries ===
 import pandas as pd
 import os
+import numpy as np
+import json
 
 # === Import Local Dependencies ==
 
@@ -16,6 +18,7 @@ import os
 from libraries.propagator import monteCarloPropagator
 from libraries.apiIntegration import generateCov
 from libraries.orbitAssociation import orbitAssociation
+from libraries.residualMetrics import residualMetrics
 
 # === Main Execution Block ===
 
@@ -27,7 +30,7 @@ ref_obs = pd.read_csv('./data/ref_obs.csv', dtype={'trackId': str, 'origin': str
 ref_obs['obTime'] = pd.to_datetime(ref_obs['obTime'])
 ref_orbits = pd.read_csv('./data/ref_orbits.csv')
 ref_orbits['epoch'] = pd.to_datetime(ref_orbits['epoch'])
-ref_orbits = generateCov(ref_orbits)
+ref_orbits['cov_matrix'] = ref_orbits['cov_matrix'].apply(lambda s: np.array(json.loads(s)))
 
 # Load candidate state vector df
 uctp_output = pd.read_json('./data/uctp_output.json')
@@ -43,7 +46,7 @@ associated_orbits, association_results, nonassociated_orbits = orbitAssociation(
 
 
 # Obtain orbit residual metrics
-
+residual_results = residualMetrics(ref_orbits, associated_orbits, monteCarloPropagator)
 
 # Obtain fit metrics
 

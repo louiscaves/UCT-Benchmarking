@@ -16,7 +16,7 @@ from libraries.readData import readData
 from libraries.propagator import monteCarloPropagator
 from libraries.orbitAssociation import orbitAssociation
 from libraries.residualMetrics import residualMetrics
-#from libraries.binaryMetrics import binaryMetrics
+from libraries.binaryMetrics import binaryMetrics
 from libraries.fitMetrics import fitMetrics
 from libraries.evaluationReport import evaluationReport
 
@@ -31,7 +31,7 @@ ref_obs, ref_orbits, _, uctp_output = readData('./data/ref_obs.csv','./data/ref_
 associated_orbits, association_results, nonassociated_orbits = orbitAssociation(ref_orbits, uctp_output, monteCarloPropagator)
 
 # Obtain binary metrics
-# binary_results = binaryMetrics(ref_obs,associated_orbits)
+binary_results = binaryMetrics(ref_obs,associated_orbits)
 
 # Obtain orbit residual metrics
 residual_results = residualMetrics(ref_orbits, associated_orbits, monteCarloPropagator)
@@ -41,5 +41,5 @@ fit_cand_results = fitMetrics(ref_obs, uctp_output, monteCarloPropagator, False)
 fit_ref_results = fitMetrics(ref_obs, associated_orbits, monteCarloPropagator, True)
 
 # Output metrics
-# eval = evaluationReport(association_results, binary_results, residual_results, fit_ref_results, fit_cand_results)
+eval = evaluationReport(association_results, binary_results, residual_results, fit_ref_results, fit_cand_results)
 

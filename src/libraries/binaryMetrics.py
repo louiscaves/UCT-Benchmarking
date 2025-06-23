@@ -10,60 +10,57 @@ from sklearn.metrics import (
     matthews_corrcoef,
     balanced_accuracy_score
 )
-
+import ast
 urllib3.disable_warnings()
 
-def binaryGrader(input_df, truth_df):
-    df = input_df
-    truth=truth_df
+def binaryMetrics(ref_obs,associated_orbits):
+    candidates = associated_orbits
+    ref = ref_obs
 
+    refPruned = ref[['id', 'satNo']]
 
-    truthPruned = truth[['id', 'satNo']]
-
+    # Your original mapping function
     def map_obs_to_sats(obs_ids):
-        sats = [truthPruned.loc[truthPruned['id'] == obs_id, 'satNo'].values[0] for obs_id in obs_ids if obs_id in truthPruned['id'].values]
-        return sats
+        id_to_sat = refPruned.set_index('id')['satNo'].to_dict()
+        return [id_to_sat[obs_id] for obs_id in obs_ids if obs_id in id_to_sat]
 
-    def most_common(sats):
-        return Counter(sats).most_common(1)[0][0] if sats else None
-
-    # Step 3: Apply the function to your df_groups
-    df['satNo'] = df['sourcedData'].apply(map_obs_to_sats)
-    df['most_common_satellite'] = df['satNo'].apply(most_common)
-
+    # Apply the function
+    candidates['trueSatNo'] = candidates['sourcedData'].apply(map_obs_to_sats)
 
     obs_to_sat = []  # Start with an empty list
 
-    for _, row in df.iterrows():
-        obs_ids = row['sourcedData']       # this is the list from the cell
-        sat_no = row['most_common_satellite']      # the other value in the same row
+    for _, row in candidates.iterrows():
+        # Split the comma-separated string into a list of observation IDs
+        obs_ids = row['sourcedData']
+        assoc_sat_no = row['satNo']
+        
         for obs_id in obs_ids:
-            obs_to_sat.append({'id': obs_id, 'satNo': sat_no})
+            obs_to_sat.append({'id': obs_id.strip(), 'satNo': assoc_sat_no})
 
-
-    ObsSatDf= pd.DataFrame(obs_to_sat)
+    # Create the DataFrame once, after the loop
+    ObsSatcandidates= pd.DataFrame(obs_to_sat)
 
 
 
     # Correct merge
-    df_merged = pd.merge(truthPruned, ObsSatDf, on='id', how='left')
+    candidates_merged = pd.merge(refPruned, ObsSatcandidates, on='id', how='left')
 
     # # Compare the satellite numbers
-    df_merged['match'] = df_merged['satNo_x'] == df_merged['satNo_y']
+    candidates_merged['match'] = candidates_merged['satNo_x'] == candidates_merged['satNo_y']
+    merge_pruned = candidates_merged.dropna(axis=0)
 
-    TotalObs = len(truth)
+    TotalObs = len(ref)
     totalCorrelated = len(obs_to_sat)
-    TruePositives = df_merged['match'].sum()
+    TruePositives = merge_pruned['match'].sum()
     FalsePositives = totalCorrelated - TruePositives
     TrueNegatives = 0 # this definitely won't cause problems later on [LMK]
     FalseNegatives = TotalObs - totalCorrelated
         
 
-    binaries = pd.DataFrame([{'tp': TruePositives, 'fp': FalsePositives, 'tn': TrueNegatives, 'fn': FalseNegatives}])
-    binaries.to_csv('binaries.csv', index=False)
+    
 
-    y_true = df_merged['match'].astype(int)
-    y_pred = df_merged['satNo_y'].notnull().astype(int)
+    y_true = candidates_merged['match'].astype(int)
+    y_pred = candidates_merged['satNo_y'].notnull().astype(int)
 
     accuracy = accuracy_score(y_true, y_pred)
     cohen = cohen_kappa_score(y_true, y_pred)
@@ -74,14 +71,17 @@ def binaryGrader(input_df, truth_df):
         'TotalObs': [TotalObs],
         'TotalCorrelated': [totalCorrelated],
         'TruePositives': [int(TruePositives)],
-        'FalsePositives': [int(binaries['fp'][0])],
+        'FalsePositives': [int(FalsePositives)],
         'TrueNegatives': [TrueNegatives],
-        'FalseNegatives': [int(binaries['fn'][0])],
+        'FalseNegatives': [int(FalseNegatives)],
         'Accuracy': [accuracy],
         'BalancedAccuracy': [balanced_acc],
         'CohenKappa': [cohen],
         'MatthewsCorrCoef': [mcc]
     }
 
-    metrics_df = pd.DataFrame(metrics_dict)
-    return metrics_df
+    binary_results = pd.DataFrame(metrics_dict)
+    return binary_results
+
+
+

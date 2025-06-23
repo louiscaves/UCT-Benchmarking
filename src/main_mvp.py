@@ -15,7 +15,7 @@ subprocess.run([sys.executable, "Create_Dataset.py"], check=True)
 
 # Run dummy UCTP
 from libraries.dummyUCTP import dummy as UCTP
-UCTP("./data/truth_obs.csv", "")
+UCTP("./data/ref_obs.csv", "")
 
 # Run evaluation
 subprocess.run([sys.executable, "Evaluation.py"], check=True)

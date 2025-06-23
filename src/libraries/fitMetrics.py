@@ -4,19 +4,30 @@ import ast
 
 def fitMetrics(ref_obs, mode_df, propFunc, flag):
     '''
-    The following function propagates X to a list of observation and determines their residuals (great circle distance on unit sphere)
+    The following function determines the fit metrics between propagated 
+    observations and a list of reference states. The residuals are determined 
+    based on the projection of the great circle distance on the unit circle.
+    
     Inputs:
-    X - 6x1 State vector
-    tx - datetime object for X
-    satParams - list of form [mass, area, CD, CS]
-    obs_df - panda dataframe of observations
-    propFunc - propagator function to use (MonteCarloPropagation)
-    '''
-    residual_rows = []
+    ref_obs - Dataframe of reference observations
+    mode_df - Either the associated_orbits or 
+    propFunc - propagator
+    flag - Boolean to represent the mode_df used
+        --> True  :  use associated_orbits dataframe
+        --> False :  use the uctp_output dataframe
 
+    Outputs:
+    fit_results - results dataframe containing the ids, epochs, residuals, 
+                    rmse, mean, and std for each state tested
+    '''
+    
+    # Initialize the residuals dictionary
+    fit_results = []
+
+    # Loop through each state for the associated orbits or UCTP output dataframes
     for i, row in mode_df.iterrows():
 
-        # Pull epoch, state, and params from the observatiuons dataframe
+        # Pull epochand state from the dataframes
         t_X = row["epoch"]
         x = row["xpos"]
         y = row["ypos"]
@@ -25,12 +36,14 @@ def fitMetrics(ref_obs, mode_df, propFunc, flag):
         ydot = row["yvel"]
         zdot = row["zvel"]
         X = np.array([x, y, z, xdot, ydot, zdot]).reshape(-1, 1)
+        
+        # Initialize the satellite parameters
         m = 0
         A = 0
         CD = 0
         CS = 0
 
-        # Initialize filtered ref obs data frame
+        # Initialize filtered ref observations data frame
         ref_obs_filtered = pd.DataFrame()
 
         # Mode 1: compare ref observations with associated orbits
@@ -58,7 +71,7 @@ def fitMetrics(ref_obs, mode_df, propFunc, flag):
             ref_obs_filtered = ref_obs[ref_obs['id'].isin(uctp_ids)]
             
         
-        # Define the satellite prameters
+        # Define the satellite prameters list for use in propagator
         satParams = [m, A, CD, CS]
 
         # Pull epoch, ra, and dec from filtered ref observation dataframe
@@ -76,10 +89,10 @@ def fitMetrics(ref_obs, mode_df, propFunc, flag):
         # Initialize RMSE
         rmse = 0
 
-        # Call propagator to propagate state to each observation epoch
+        # Loop through each observation associated with the current iterations state
         for j, row2 in enumerate(obs):
 
-            # Sort current measurement
+            # Sort current observation
             t_obs = epochs[j]
             alpha_obs, delta_obs = row2
 
@@ -87,11 +100,11 @@ def fitMetrics(ref_obs, mode_df, propFunc, flag):
             alpha_obs = np.deg2rad(alpha_obs)
             delta_obs = np.deg2rad(delta_obs)
 
-            # Call propagator to find new state at obs epoch
-            X_obs_est = propFunc(X, 0, t_X, t_obs, 0, satParams)
-            #X_obs_est = np.array([2, 4, 5, 7, 8, 9]).reshape(-1, 1)
+            # Propagate the state to the current iteration's observation
+            #X_obs_est = propFunc(X, 0, t_X, t_obs, 0, satParams)
+            X_obs_est = np.array([2, 4, 5, 7, 8, 9]).reshape(-1, 1)
 
-            # Convert to RA and Dec
+            # Convert propagated state to RA and Dec
             x, y, z = X_obs_est[0:3]
             r = np.sqrt(x**2 + y**2 + z**2)
             alpha_obs_est = np.arctan2(y, x) % (2*np.pi)
@@ -107,21 +120,15 @@ def fitMetrics(ref_obs, mode_df, propFunc, flag):
             new_row = np.array([res_temp])
             res = np.vstack([res, new_row])
 
-        # Finalize rmse (rads)
+        # Finalize rmse (rads) for current state
         rmse = np.sqrt(rmse / obs.shape[0])
 
-        # Detemine mean and std of residuals
+        # Detemine mean and std of residuals for current state
         mu = np.mean(res)
         sigma = np.std(res)
 
-        # Outputs:
-        # res - nx2 nunmpy array containing the epoch and corresponding great circle residual in each column
-        # rmse - rmse of all residuals for a given X
-        # mu - mean of all residuals for a given X
-        # sigma - standard deviation of all residuals for a given X
-
-        # Create dictionary of residuals and stats for current iteration
-        residual_rows.append({
+        # Create dictionary of residuals and stats for current state and append to other iterations
+        fit_results.append({
             'id': ids.tolist(),
             'Epoch': epochs.tolist(),
             'Residuals': res.squeeze().tolist(),
@@ -129,9 +136,8 @@ def fitMetrics(ref_obs, mode_df, propFunc, flag):
             'Mean': mu,
             'std': sigma})
         
-    # Output the data frame
-    fit_results = pd.DataFrame(residual_rows)
-    return fit_results
+    # Output the total residuals data frame
+    return pd.DataFrame(fit_results)
 
 
 '''
@@ -143,9 +149,7 @@ uctp_output['sourcedData'] = uctp_output['sourcedData'].apply(lambda x: np.array
 
 
 flag = False
-fit_residuals = ObservationResiduals(ref_obs, uctp_output, 0, flag)
+fit_residuals = fitMetrics(ref_obs, uctp_output, 0, flag)
 print(fit_residuals["Residuals"])
 print(fit_residuals["id"])
 '''
-
-

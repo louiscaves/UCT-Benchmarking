@@ -31,11 +31,11 @@ def evaluationReport(association_results, binary_results, regression_results, fi
     
     association_results.pop('Time Elapsed', None)
     
-    fit_ref_results['epoch'] = fit_ref_results['epoch'].apply(
+    fit_ref_results['Epoch'] = fit_ref_results['Epoch'].apply(
         lambda arr: [ts.isoformat() if hasattr(ts, "isoformat") else str(ts) for ts in arr]
     )
     
-    fit_cand_results['epoch'] = fit_cand_results['epoch'].apply(
+    fit_cand_results['Epoch'] = fit_cand_results['Epoch'].apply(
         lambda arr: [ts.isoformat() if hasattr(ts, "isoformat") else str(ts) for ts in arr]
     )
     

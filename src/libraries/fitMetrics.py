@@ -1,54 +1,8 @@
 import numpy as np
 import pandas as pd
-import os
-import json
+import ast
 
-def ObservationSorting(obs_fp, obs_spec_fp):
-
-    '''
-    The following function filters an observations dataframe so thatonly the target ids for a given X are listed
-    Inputs:
-    obs_fp - file path (csv) of all observations to be sorted
-    obs_spec_fp - file path (JSON) of target observations for a specific state vector
-    '''
-    
-    """
-    # Get the script directory
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-
-    # Build a full path to the CSV file and JSON file
-    obs_path = os.path.join(script_dir, obs_fp)
-    obs_spec_path = os.path.join(script_dir, obs_spec_fp)
-
-    # load the JOSN
-    with open(obs_spec_path, 'r') as f:
-        data_obs = json.load(f)
-    """
-
-    # Read files and create data frames
-    obs_df = obs_fp #pd.read_csv(obs_path)
-    obs_spec_df = obs_spec_fp #pd.DataFrame([data_obs])
-
-    # Pull state and obs IDS from the obs specific data frame
-    x = obs_spec_df["xpos"].to_numpy()
-    y = obs_spec_df["ypos"].to_numpy()
-    z = obs_spec_df["zpos"].to_numpy()
-    xdot = obs_spec_df["xvel"].to_numpy()
-    ydot = obs_spec_df["yvel"].to_numpy()
-    zdot = obs_spec_df["zvel"].to_numpy()
-    t_X = obs_spec_df["epoch"]
-    obs_spec_ids = obs_spec_df["sourcedData"].iloc[0]
-    obs_spec_ids = ['d384415e-fa17-4405-9588-f54a4d51619f', '4b3415c6-ee4a-4142-b189-7b7e4b2e8bc7']
-    X = np.array([x, y, z, xdot, ydot, zdot]).reshape(-1, 1)
-
-    # Filter the dataframe to pull the target id measurements
-    obs_df_filtered = obs_df[obs_df['id'].isin(obs_spec_ids)]
-
-    # return state
-    return X, t_X, obs_df_filtered
-
-
-def ObservationResiduals(X, t_X, satParams, obs_df, propFunc):
+def fitMetrics(ref_obs, mode_df, propFunc, flag):
     '''
     The following function propagates X to a list of observation and determines their residuals (great circle distance on unit sphere)
     Inputs:
@@ -58,81 +12,140 @@ def ObservationResiduals(X, t_X, satParams, obs_df, propFunc):
     obs_df - panda dataframe of observations
     propFunc - propagator function to use (MonteCarloPropagation)
     '''
-    # Pull epoch, ra, and dec from data frame and convert to numpy arrays
-    ids = obs_df["id"]
-    epochs = pd.to_datetime(obs_df["obTime"])
-    alphas = obs_df["ra"].to_numpy()
-    deltas = obs_df["declination"].to_numpy()
+    residual_rows = []
 
-    # Convert to nx3 numpy array in the form, epoch, ra, dec
-    obs = np.vstack([alphas, deltas]).T
+    for i, row in mode_df.iterrows():
 
-    # Initialize residuals array
-    res = np.empty((0, 1))
+        # Pull epoch, state, and params from the observatiuons dataframe
+        t_X = row["epoch"]
+        x = row["xpos"]
+        y = row["ypos"]
+        z = row["zpos"]
+        xdot = row["xvel"]
+        ydot = row["yvel"]
+        zdot = row["zvel"]
+        X = np.array([x, y, z, xdot, ydot, zdot]).reshape(-1, 1)
+        m = 0
+        A = 0
+        CD = 0
+        CS = 0
 
-    # Initialize RMSE
-    rmse = 0
+        # Initialize filtered ref obs data frame
+        ref_obs_filtered = pd.DataFrame()
 
-    # Call propagator to propagate state to each observation epoch
-    for i, row in enumerate(obs):
+        # Mode 1: compare ref observations with associated orbits
+        if flag:
 
-        # Sort current measurement
-        t_obs = epochs[i]
-        alpha_obs, delta_obs = row
+            # Determine sat params
+            m = row["mass"]
+            A = row["crossSection"]
+            CD = row["dragCoeff"]
+            CS = row["solarRadPressCoeff"]
 
-        # Covert ra and dec to radians
-        alpha_obs = np.deg2rad(alpha_obs)
-        delta_obs = np.deg2rad(delta_obs)
+            # Determine satNo for current state
+            satNo = row["satNo"]
 
-        # Call propagator to find new state at obs epoch
-        X_obs_est = propFunc(X, 0, t_X, t_obs, 0, satParams)
+            # Filter reference obs based on satNo
+            ref_obs_filtered = ref_obs[ref_obs['satNo'].isin([satNo])]
 
-        # Convert to RA and Dec
-        x, y, z = X_obs_est[0:3]
-        r = np.sqrt(x**2 + y**2 + z**2)
-        alpha_obs_est = np.atan2(y, x) % (2*np.pi)
-        delta_obs_est = np.arcsin(z / r)
+        # Mode 2: compare ref observations with entire UCTP output
+        else:
 
-        # Determine great circle residual (unit circle)
-        res_temp = abs(np.arccos(np.sin(delta_obs)*np.sin(delta_obs_est) + np.cos(delta_obs)*np.cos(delta_obs_est)*np.cos(alpha_obs - alpha_obs_est)))
+            # Pull observation ids for the given state from UCTP output
+            uctp_ids = row["sourcedData"]
 
-        # Compute the RMSE running sum
-        rmse += res_temp**2
+            # Filter ref observations based on uctp ids
+            ref_obs_filtered = ref_obs[ref_obs['id'].isin(uctp_ids)]
+            
+        
+        # Define the satellite prameters
+        satParams = [m, A, CD, CS]
 
-        # Stack data onto array
-        new_row = np.array([res_temp])
-        res = np.vstack([res, new_row])
+        # Pull epoch, ra, and dec from filtered ref observation dataframe
+        ids = ref_obs_filtered["id"]
+        epochs = pd.to_datetime(ref_obs_filtered["obTime"]).reset_index(drop=True)
+        alphas = ref_obs_filtered["ra"].to_numpy()
+        deltas = ref_obs_filtered["declination"].to_numpy()
 
-    # Finalize rmse (rads)
-    rmse = np.sqrt(rmse / obs.shape[0])
+        # Convert to nx2 numpy array in the form ra, dec
+        obs = np.vstack([alphas, deltas]).T
 
-    # Detemine mean and std of residuals
-    mu = np.mean(res[:])
-    sigma = np.std(res[:])
+        # Initialize residuals array
+        res = np.empty((0, 1))
 
-    # Outputs:
-    # res - nx2 nunmpy array containing the epoch and corresponding great circle residual in each column
-    # rmse - rmse of all residuals for a given X
-    # mu - mean of all residuals for a given X
-    # sigma - standard deviation of all residuals for a given X
+        # Initialize RMSE
+        rmse = 0
 
-    # Create output dictionary
-    res_df = {
-        'id': ids.tolist(),
-        'Epoch': epochs.tolist(),
-        'Residuals': res,
-        'RSME': rmse,
-        'Mean': mu,
-        'std': sigma
-        }
-    
-    # Output the array of residuals, rmse, mean, and std
-    return res_df
+        # Call propagator to propagate state to each observation epoch
+        for j, row2 in enumerate(obs):
+
+            # Sort current measurement
+            t_obs = epochs[j]
+            alpha_obs, delta_obs = row2
+
+            # Covert ra and dec to radians
+            alpha_obs = np.deg2rad(alpha_obs)
+            delta_obs = np.deg2rad(delta_obs)
+
+            # Call propagator to find new state at obs epoch
+            X_obs_est = propFunc(X, 0, t_X, t_obs, 0, satParams)
+            #X_obs_est = np.array([2, 4, 5, 7, 8, 9]).reshape(-1, 1)
+
+            # Convert to RA and Dec
+            x, y, z = X_obs_est[0:3]
+            r = np.sqrt(x**2 + y**2 + z**2)
+            alpha_obs_est = np.arctan2(y, x) % (2*np.pi)
+            delta_obs_est = np.arcsin(z / r)
+
+            # Determine great circle residual (unit circle)
+            res_temp = abs(np.arccos(np.sin(delta_obs)*np.sin(delta_obs_est) + np.cos(delta_obs)*np.cos(delta_obs_est)*np.cos(alpha_obs - alpha_obs_est)))
+
+            # Compute the RMSE running sum
+            rmse += res_temp**2
+
+            # Stack data onto array
+            new_row = np.array([res_temp])
+            res = np.vstack([res, new_row])
+
+        # Finalize rmse (rads)
+        rmse = np.sqrt(rmse / obs.shape[0])
+
+        # Detemine mean and std of residuals
+        mu = np.mean(res)
+        sigma = np.std(res)
+
+        # Outputs:
+        # res - nx2 nunmpy array containing the epoch and corresponding great circle residual in each column
+        # rmse - rmse of all residuals for a given X
+        # mu - mean of all residuals for a given X
+        # sigma - standard deviation of all residuals for a given X
+
+        # Create dictionary of residuals and stats for current iteration
+        residual_rows.append({
+            'id': ids.tolist(),
+            'Epoch': epochs.tolist(),
+            'Residuals': res.squeeze().tolist(),
+            'RMSE': rmse[0],
+            'Mean': mu,
+            'std': sigma})
+        
+    # Output the data frame
+    fit_results = pd.DataFrame(residual_rows)
+    return fit_results
 
 
-X, t_X, df = ObservationSorting('truth_obs.csv', 'UCToutput_LSAS.txt')
-res_df = ObservationResiduals(X, t_X, 0, df, 0)
-print(res_df["Residuals"])
-print(res_df["id"])
+'''
+ref_obs = pd.read_csv('./refObs.csv')
+uctp_output = pd.read_csv('./uctpOutput.csv')
+associated_orbits = pd.read_csv('./associatedOrbits.csv')
+
+uctp_output['sourcedData'] = uctp_output['sourcedData'].apply(lambda x: np.array(ast.literal_eval(x)))
+
+
+flag = False
+fit_residuals = ObservationResiduals(ref_obs, uctp_output, 0, flag)
+print(fit_residuals["Residuals"])
+print(fit_residuals["id"])
+'''
 
 

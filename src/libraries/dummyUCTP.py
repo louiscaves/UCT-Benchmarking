@@ -58,7 +58,7 @@ def dummy(truth_data_filename, blind_data_filename):
     grouped_obs = prunedCorrs.groupby('pred')['id'].apply(list)
 
     # write to dummy_output.json
-    with open("./data/dummy_output.json","w") as json_out:
+    with open("./data/uctp_output.json","w") as json_out:
         to_json = []
         for i in range(len(grouped_obs)):
             to_json.append({

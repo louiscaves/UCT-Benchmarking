@@ -5,58 +5,8 @@ Created on Wed Jun 11 13:40:12 2025
 @author: Gabriel Lundin
 """
 
-import pandas as pd, numpy as np, ast
+import pandas as pd, numpy as np
 from scipy.stats import chi2
-
-def generate_cov(vectors):
-    '''
-    Generates 6x6 covariance matrices for a dataframe of vectors. This modifies in place!
-    
-    Args:
-        vectors (Pandas DataFrame): DataFrame of state vectors from UDL.
-    
-    Returns:
-        Pandas DataFrame: The inputted DataFrame with an additional "cov_matrix" column.      
-    '''
-    
-    def _safe_parse_array(x):
-        if isinstance(x, (np.ndarray, list)):
-            return x
-        elif isinstance(x, str):
-            return ast.literal_eval(x)
-        return np.nan
-    
-    # Since UDL has 2 different methods of using covs, filter correctly
-    try:
-        eqCov = vectors['eqCov'].apply(_safe_parse_array)
-        eqCov.name = 'cov'
-    except KeyError:
-        eqCov = pd.Series([None] * len(vectors), index=vectors.index, name='cov')
-    
-    try:
-        cov = vectors['cov'].apply(_safe_parse_array)
-    except KeyError:
-        cov = pd.Series([None] * len(vectors), index=vectors.index)
-    vectors['cov_matrix'] = cov.fillna(eqCov)
-        
-    
-    def _columnwise_upper_to_symmetric(upper_vals):
-        mat = np.zeros((6, 6))
-        
-        idx = 0
-        for col in range(6):
-            for row in range(col + 1):  # up to and including diagonal
-                val = upper_vals[idx]
-                mat[row, col] = val
-                if row != col:
-                    mat[col, row] = val
-                idx += 1
-        
-        return mat
-    
-    vectors['cov_matrix'] = vectors['cov_matrix'].apply(_columnwise_upper_to_symmetric)
-    
-    return vectors
 
 def PropagateToCandidate(referenceData,associatedCandidateData,propagationFunction):
     # Propagate Reference with covariance to epoch of assiciated Candidate
@@ -255,90 +205,8 @@ def state_vector_analysis(truth, estimation):
    
     return stats
     
-def residual_analysis(obs, est_states, propagator):
-    """
-    Computes statistical scores for how well state vector estimates fit the given data.
-    TODO: Accept non-EO obs
-    
-    Args:
-        obs (Pandas DataFrame): A dataframe of optical observations. 
-        est_states (Pandas DataFrame): A dataframe of estimated state vectors.
-        Observations and states are correlated by 'satNo' column.
-        propagator (function): An orbit propagator to propagate state vectors.
-            Inputs: 6D state, 6x6 cov matrix, initial time, propagation length
-            Outputs: 6D state, 6x6 cov matrix
-        
-    Returns:
-        stats (Pandas DataFrame): Statistical results for each vector.
-    """
-    
-    stats = est_states['satNo']
-    stats = stats.reset_index()
-    stats = stats.drop('index',axis=1)
-    
-    stats['RMS'] = None
-    stats['Residuals'] = None
-
-    # Drop NaN satNos and get unique list
-    for sat_no in obs['satNo'].dropna().unique():
-        sat_obs = obs[obs['satNo'] == sat_no]
-        est = est_states[est_states['satNo'] == sat_no]
-
-        if est.empty or len(est) > 1:
-            continue  # Skip if no match or multiple matches
-
-        state_cols = ['xpos', 'ypos', 'zpos', 'xvel', 'yvel', 'zvel']
-        pos_cols = ['xpos', 'ypos', 'zpos']
-        vel_cols = ['xvel', 'yvel', 'zvel']
-        est_state = est[state_cols]
-        est_cov = est['cov_matrix']
-        epoch = est['epoch'].iloc[0]
-
-        rms_obs = {}
-        resid_obs = {}
-        
-        for _, ob in sat_obs.iterrows():
-            ra_obs = ob['ra']
-            dec_obs = ob['declination']
-            
-            ob_time = obs['obTime'].iloc[0]
-            dt = (ob_time - epoch).total_seconds()
-
-            # Propagate estimated state
-            state, cov = propagator(est_state, est_cov, epoch, dt)
-            x = state['xpos'].item()
-            y = state['ypos'].item()
-            z = state['zpos'].item()
-            r = np.linalg.norm(np.array([x,y,z]))
-            
-            ra_state = np.degrees(np.arctan2(y, x))
-            dec_state = np.degrees(np.arcsin(z/r))
-
-            # Statistics
-            cos_theta = (
-                np.sin(dec_obs) * np.sin(dec_state) +
-                np.cos(dec_obs) * np.cos(dec_state) * np.cos(ra_obs - ra_state)
-                )
-            cos_theta = np.clip(cos_theta, -1.0, 1.0)
-            resid = np.degrees(np.arccos(cos_theta))
-            rms = np.sqrt(np.mean(np.square(resid)))
-            
-            rms_obs[ob['id']] = rms
-            resid_obs[ob['id']] = resid
-
-        # Record data
-        stats.loc[stats['satNo'] == sat_no, 'RMS'] = [rms_obs]
-        stats.loc[stats['satNo'] == sat_no, 'Residuals'] = [resid_obs]
-    
-    return stats
 
 
-    
-    
-    
-    
-    
-    
-    
-    
-    
+
+
+

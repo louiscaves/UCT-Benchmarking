@@ -9,6 +9,7 @@ import pandas as pd
 import os
 import numpy as np
 import json
+import ast
 
 # === Import Local Dependencies ==
 from libraries.propagator import monteCarloPropagator
@@ -16,7 +17,7 @@ from libraries.apiIntegration import generateCov
 from libraries.orbitAssociation import orbitAssociation
 from libraries.residualMetrics import residualMetrics
 #from libraries.binaryMetrics import binaryMetrics
-#from libraries.fitMetrics import fitMetrics
+from libraries.fitMetrics import fitMetrics
 from libraries.evaluationReport import evaluationReport
 
 # === Main Execution Block ===
@@ -34,6 +35,7 @@ ref_orbits['cov_matrix'] = ref_orbits['cov_matrix'].apply(lambda s: np.array(jso
 # Load candidate state vector df
 uctp_output = pd.read_json('./data/uctp_output.json')
 uctp_output['epoch'] = pd.to_datetime(uctp_output['epoch'])
+#uctp_output['sourcedData'] = uctp_output['sourcedData'].apply(lambda x: np.array(ast.literal_eval(x)))
 
 # Get covariance matrix added
 uctp_output = generateCov(uctp_output)
@@ -48,8 +50,8 @@ associated_orbits, association_results, nonassociated_orbits = orbitAssociation(
 residual_results = residualMetrics(ref_orbits, associated_orbits, monteCarloPropagator)
 
 # Obtain fit metrics
-# fit_cand_results = fitMetrics(ref_obs, uctp_output, monteCarloPropagator, False)
-# fit_ref_results = fitMetrics(ref_obs, associated_orbits, monteCarloPropagator, True)
+fit_cand_results = fitMetrics(ref_obs, uctp_output, monteCarloPropagator, False)
+fit_ref_results = fitMetrics(ref_obs, associated_orbits, monteCarloPropagator, True)
 
 # Output metrics
 # eval = evaluationReport(association_results, binary_results, residual_results, fit_ref_results, fit_cand_results)

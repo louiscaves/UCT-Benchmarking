@@ -101,8 +101,8 @@ def fitMetrics(ref_obs, mode_df, propFunc, flag):
             delta_obs = np.deg2rad(delta_obs)
 
             # Propagate the state to the current iteration's observation
-            #X_obs_est = propFunc(X, 0, t_X, t_obs, 0, satParams)
-            X_obs_est = np.array([2, 4, 5, 7, 8, 9]).reshape(-1, 1)
+            X_obs_est = propFunc(X, 0, t_X, t_obs, 0, satParams)
+            #X_obs_est = np.array([2, 4, 5, 7, 8, 9]).reshape(-1, 1)
 
             # Convert propagated state to RA and Dec
             x, y, z = X_obs_est[0:3]

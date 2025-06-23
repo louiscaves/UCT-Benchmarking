@@ -10,7 +10,7 @@ import numpy as np
 import time
 from scipy.optimize import linear_sum_assignment
 
-def orbit_association(truth, est, propagator):
+def orbitAssociation(truth, est, propagator):
     """
     Associates a list of candidate state vectors with a list of reference ones via linear sum assignment.
     This is globally optimized, so the lowest possible error assignments are performed for all candidates.

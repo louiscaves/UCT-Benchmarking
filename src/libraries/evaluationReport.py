@@ -7,6 +7,8 @@ Created on Mon Jun 23 13:12:25 2025
 
 import numpy as np
 import json
+import pandas as pd
+from datetime import datetime, timedelta
 
 def evaluationReport(association_results, binary_results, residual_results, fit_ref_results, fit_cand_results):
     '''
@@ -28,6 +30,14 @@ def evaluationReport(association_results, binary_results, residual_results, fit_
         return df.applymap(lambda x: x.tolist() if isinstance(x, np.ndarray) else x)
     
     association_results.pop('Time Elapsed', None)
+    
+    fit_ref_results['epoch'] = fit_ref_results['epoch'].apply(
+        lambda arr: [ts.isoformat() if hasattr(ts, "isoformat") else str(ts) for ts in arr]
+    )
+    
+    fit_cand_results['epoch'] = fit_cand_results['epoch'].apply(
+        lambda arr: [ts.isoformat() if hasattr(ts, "isoformat") else str(ts) for ts in arr]
+    )
     
     combined_dict = {
         'association_results': association_results,

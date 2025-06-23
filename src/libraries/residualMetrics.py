@@ -8,37 +8,33 @@ Created on Wed Jun 11 13:40:12 2025
 import pandas as pd, numpy as np
 from scipy.stats import chi2
 
-def PropagateToCandidate(referenceData,associatedCandidateData,propagationFunction):
-    # Propagate Reference with covariance to epoch of assiciated Candidate
-    # Inputs:
-    #           referenceData: pandas dataframe with state vector/covariance at epoch, and satellite parameters
-    #           candidateData: pandas dataframe with epoch of state vector
-    # Outputs:
-    #           propagatedReference: pandas dataframe with 2 columns, stateVector and cov_matrix
-
-
+def _propRef(ref_orbits,cand_orbits,propagator):
+    '''
+    Internal function to propagate reference orbits to candidate ones.
+    Returns the propagated references.
+    '''
 
     #Extract relevant epochs
-    candidateEpochs = pd.to_datetime(associatedCandidateData['epoch'].values)
-    referenceEpochs = pd.to_datetime(referenceData['epoch'].values)
+    candidateEpochs = pd.to_datetime(cand_orbits['epoch'].values)
+    referenceEpochs = pd.to_datetime(ref_orbits['epoch'].values)
 
     # Extract reference state vector and covariance
     state_cols = ['xpos', 'ypos', 'zpos', 'xvel', 'yvel', 'zvel']
-    referenceStates = referenceData[state_cols].values
-    referenceCovariance = referenceData['cov_matrix'].values
+    referenceStates = ref_orbits[state_cols].values
+    referenceCovariance = ref_orbits['cov_matrix'].values
 
     # Extract Phyical Parameters
-    mass  = referenceData['mass'].values
-    area  = referenceData['crossSection'].values
-    drag  = referenceData['dragCoeff'].values
-    solar = referenceData['solarRadPressCoeff'].values
+    mass  = ref_orbits['mass'].values
+    area  = ref_orbits['crossSection'].values
+    drag  = ref_orbits['dragCoeff'].values
+    solar = ref_orbits['solarRadPressCoeff'].values
 
     # Loop through each reference and propagate to candidate, values in array should be in order
     propagatedStates = []
     propagatedCovariance = []
-    for j in range(len(referenceData)):
+    for j in range(len(ref_orbits)):
         satPars = [mass[j], area[j], drag[j], solar[j]]
-        tempState, tempCov = propagationFunction(referenceStates[j],referenceCovariance[j],referenceEpochs[j],candidateEpochs[j],10,satPars)
+        tempState, tempCov = propagator(referenceStates[j],referenceCovariance[j],referenceEpochs[j],candidateEpochs[j],10,satPars)
         propagatedStates.append(tempState)
         propagatedCovariance.append(tempCov)
     propagatedReference = pd.DataFrame({
@@ -52,7 +48,7 @@ def PropagateToCandidate(referenceData,associatedCandidateData,propagationFuncti
     })
     return propagatedReference
 
-def compute_MD(truth, estimation):
+def _compute_MD(truth, estimation):
     """
     Computes the Mahalanobis Distance for a set of state vectors.
     
@@ -95,7 +91,7 @@ def compute_MD(truth, estimation):
     
     return MD
 
-def compute_NEES(truth, estimation):
+def _compute_NEES(truth, estimation):
     """
     Computes the Normalized Estimation Error Squared for a set of state vectors.
     
@@ -155,55 +151,89 @@ def _is_psd(matrix):
     eigvals = np.linalg.eigvalsh(matrix)  # faster for symmetric matrices
     return np.all(eigvals >= -1e-10)
     
-def state_vector_analysis(truth, estimation):
+def residualMetrics(ref, candidate, propagator):
     """
-    Computes various useful statistical scores for state vector estimates.
+    Computes various useful statistical scores for state vector residuals.
     
     Args:
-        truth (Pandas DataFrame): A dataframe of truth state vectors.
-        estimation (Pandas DataFrame): A dataframe of estimated state vectors.
-        Dataframes are assumed to be correlated and sorted in order, and have identical epochs for each pair.
+        ref (Pandas DataFrame): A dataframe of reference state vectors.
+        candidate (Pandas DataFrame): A dataframe of candidate state vectors.
+        Dataframes are assumed to be correlated by satellite number and equal length.
+        propagator (function): An orbit propagator to propagate state vectors.
+            Inputs: 6D state, 6x6 cov matrix, initial time, final time, satellite parameters (list of [mass,area,dragCoeff,solarRadPresCoeff])
+            Outputs: 6D state, 6x6 cov matrix
         
     Returns:
         stats (Pandas DataFrame): Various statistical results for each vector.
         
     Raises:
-        ValueError: If truth and estimation have varying sizes.
+        ValueError: If ref and candidate have varying sizes.
         
     """
-    
-    if not (truth.shape[0] == estimation.shape[0]):
+    # Ensure the reference and candidate datasets have the same number of state vectors
+    if not (ref.shape[0] == candidate.shape[0]):
         raise ValueError("Inputs must have same number of vectors.")
-    point_size = truth.shape[0]
     
+    # Number of state vectors
+    point_size = ref.shape[0]
+    
+    # Propagate the reference states to the candidate epochs using the specified propagator
+    prop_ref = _propRef(ref, candidate, propagator)
+    
+    # Initialize a DataFrame to store evaluation statistics
     stats = pd.DataFrame()
-
-    MD = compute_MD(truth,estimation)
+    
+    # --- Mahalanobis Distance (MD) & p-score ---
+    
+    # Compute Mahalanobis Distance between propagated reference and candidate states
+    MD = _compute_MD(prop_ref, candidate)
+    
+    # Add MD and its chi-squared p-score (for 6 DOF: 3 position + 3 velocity)
     stats['Mahalanobis Distance'] = MD
     stats['MD P-Score'] = 1 - chi2.cdf(MD, df=6)
     
+    # --- Error Norms ---
+    
+    # Define state columns of the state vector
     state_cols = ['xpos', 'ypos', 'zpos', 'xvel', 'yvel', 'zvel']
     pos_cols = ['xpos', 'ypos', 'zpos']
     vel_cols = ['xvel', 'yvel', 'zvel']
     
-    delta = estimation[state_cols].values - truth[state_cols].values
-    #stats[['XPos RMSE','YPos RMSE','ZPos RMSE','XVel RMSE','YVel RMSE','ZVel RMSE']] = np.sqrt(np.mean(delta**2, axis=0))
+    # Compute total Euclidean error norm over all state components
+    delta = candidate[state_cols].values - prop_ref[state_cols].values
     stats['Total Error Norm'] = np.linalg.norm(delta, axis=1)
-    delta = estimation[pos_cols].values - truth[pos_cols].values
+    
+    # Compute position-only Euclidean error norm
+    delta = candidate[pos_cols].values - prop_ref[pos_cols].values
     stats['Position Error Norm'] = np.linalg.norm(delta, axis=1)
-    delta = estimation[vel_cols].values - truth[vel_cols].values
+    
+    # Compute velocity-only Euclidean error norm
+    delta = candidate[vel_cols].values - prop_ref[vel_cols].values
     stats['Velocity Error Norm'] = np.linalg.norm(delta, axis=1)
     
+    # --- Bias Metrics ---
     
-    stats[['XPos Bias','YPos Bias','ZPos Bias','XVel Bias','YVel Bias','ZVel Bias']] = 1/point_size*(estimation[state_cols] - truth[state_cols])
+    # Compute component-wise bias (mean error) for each state dimension
+    stats[['XPos Bias','YPos Bias','ZPos Bias','XVel Bias','YVel Bias','ZVel Bias']] = \
+        1/point_size * (candidate[state_cols] - prop_ref[state_cols])
     
-    stats['Total Bias'] = np.sum(1/point_size*(estimation[state_cols] - truth[state_cols]), axis=1)
+    # Compute total bias (summed across all dimensions) per vector
+    stats['Total Bias'] = np.sum(
+        1/point_size * (candidate[state_cols] - prop_ref[state_cols]), axis=1
+    )
     
-    NEES = compute_NEES(truth, estimation)
+    # --- NEES & p-score ---
+    
+    # Compute NEES (Normalized Estimation Error Squared)
+    NEES = _compute_NEES(ref, candidate)
+    
+    # Add NEES and its chi-squared p-score
     stats['NEES'] = NEES
     stats['NEES P-Score'] = 1 - chi2.cdf(NEES, df=6)
-   
+    
+    # Return the DataFrame with all evaluation metrics
     return stats
+
     
 
 

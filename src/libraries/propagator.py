@@ -44,7 +44,7 @@ def  monteCarloPropagator(stateVector,covariance,initialEpoch,finalEpoch,N=0,sat
     from orekit.pyhelpers import setup_orekit_curdir
 
     orekit.initVM()
-    setup_orekit_curdir(from_pip_library=True)
+    setup_orekit_curdir()
 
     # orekit class imports
     from org.orekit.frames import FramesFactory
@@ -147,6 +147,7 @@ def  monteCarloPropagator(stateVector,covariance,initialEpoch,finalEpoch,N=0,sat
 
     # Propagate mean state vector
     propagator_num.setInitialState(initial_state)
+    print(finalAbsDate)
     finalMeanState = propagator_num.propagate(finalAbsDate)
     pvT = finalMeanState.getPVCoordinates()
     finalStateVector = np.concatenate((np.array(pvT.getPosition().toArray()),np.array(pvT.getVelocity().toArray())))

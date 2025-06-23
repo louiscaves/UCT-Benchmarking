@@ -19,7 +19,7 @@ from libraries.orbitAssociation import orbitAssociation
 
 # === Main Execution Block ===
 
-# Change the working directory in case it was messed up
+# Fix potential current working dir issues
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
 # Load reference df

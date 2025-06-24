@@ -15,7 +15,7 @@ import ast
 from libraries.readData import readData
 from libraries.propagator import monteCarloPropagator
 from libraries.orbitAssociation import orbitAssociation
-from libraries.residualMetrics import residualMetrics
+from libraries.regressionMetrics import regressionMetrics
 from libraries.binaryMetrics import binaryMetrics
 from libraries.fitMetrics import fitMetrics
 from libraries.evaluationReport import evaluationReport
@@ -38,7 +38,7 @@ binary_results = binaryMetrics(ref_obs,associated_orbits)
 
 # Obtain orbit residual metrics
 print("Computing residual metrics")
-residual_results = residualMetrics(ref_orbits, associated_orbits, monteCarloPropagator)
+regression_results = regressionMetrics(ref_orbits, associated_orbits, monteCarloPropagator)
 
 # Obtain fit metrics
 print("Computing fit metrics")

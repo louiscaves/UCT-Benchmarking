@@ -100,7 +100,8 @@ def retrieveResiduals(args):
         X = X_obs_est
 
     # Finalize rmse (rads) for current state
-    rmse = np.sqrt(rmse / obs.shape[0])
+    if obs.shape[0] > 0:
+        rmse = np.sqrt(rmse / obs.shape[0]) 
 
     # Detemine mean and std of residuals for current state
     mu = np.mean(res)

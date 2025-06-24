@@ -11,7 +11,9 @@ import os
 import json
 
 # === Import Local Dependencies ===
-from libraries import apiIntegration as apiI
+import libraries.apiIntegration as apiI
+from libraries.unitConversion import unitConversion
+
 # import 
 
 # === Define Functions ===
@@ -82,7 +84,7 @@ ESA_token = "ImUyZWM1M2ViLTRlM2UtNGYwYy05YjBkLTVkZGU2YTAxNzdjYyI.-lBJphYv0O3j0LT
 # Perform API call and obtain obs data, reference orbits, and decorrelated dataset
 # This function already handles intersection conflicts
 dataset, obsTruthData, orbitTruthData, satIDs, performance_info = apiI.generate_dataset(UDL_token, ESA_token, satIDs, timeframe, timeunit, endTime=end_timestamp)
-orbitTruthData = apiI.generateCov(orbitTruthData)
+orbitTruthData = unitConversion(orbitTruthData)
 
 # Verify there's enough data for a full set
  # TODO

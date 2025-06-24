@@ -81,6 +81,7 @@ def binaryMetrics(ref_obs,associated_orbits):
     }
 
     binary_results = pd.DataFrame(metrics_dict)
+    candidates = candidates.drop(columns='trueSatNo')
     return binary_results
 
 

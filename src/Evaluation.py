@@ -21,31 +21,33 @@ from libraries.fitMetrics import fitMetrics
 from libraries.evaluationReport import evaluationReport
 
 # === Main Execution Block ===
+if __name__ == "__main__":
+    
+    # Fix potential current working dir issues
+    os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
-# Fix potential current working dir issues
-os.chdir(os.path.dirname(os.path.abspath(__file__)))
+    print("Reading data")
+    ref_obs, ref_orbits, _, uctp_output = readData('./data/ref_obs.csv','./data/ref_orbits.csv','./data/dataset.csv', './data/uctp_output.json')
 
-print("Reading data")
-ref_obs, ref_orbits, _, uctp_output = readData('./data/ref_obs.csv','./data/ref_orbits.csv','./data/dataset.csv', './data/uctp_output.json')
+    # Perform orbit association
+    print("Associating orbits")
+    associated_orbits, association_results, nonassociated_orbits = orbitAssociation(ref_orbits, uctp_output, monteCarloPropagator)
+    associated_orbits.to_csv("associated_orbits.csv", index=False)
 
-# Perform orbit association
-print("Associating orbits")
-associated_orbits, association_results, nonassociated_orbits = orbitAssociation(ref_orbits, uctp_output, monteCarloPropagator)
+    # Obtain binary metrics
+    print("Computing binary metrics")
+    binary_results = binaryMetrics(ref_obs,associated_orbits)
 
-# Obtain binary metrics
-print("Computing binary metrics")
-binary_results = binaryMetrics(ref_obs,associated_orbits)
+    # Obtain orbit residual metrics
+    print("Computing residual metrics")
+    regression_results = regressionMetrics(ref_orbits, associated_orbits, monteCarloPropagator)
 
-# Obtain orbit residual metrics
-print("Computing residual metrics")
-regression_results = regressionMetrics(ref_orbits, associated_orbits, monteCarloPropagator)
+    # Obtain fit metrics
+    print("Computing fit metrics")
+    fit_cand_results = fitMetrics(ref_obs, uctp_output, monteCarloPropagator, False)
+    fit_ref_results = fitMetrics(ref_obs, associated_orbits, monteCarloPropagator, True)
 
-# Obtain fit metrics
-print("Computing fit metrics")
-fit_cand_results = fitMetrics(ref_obs, uctp_output, monteCarloPropagator, False)
-fit_ref_results = fitMetrics(ref_obs, associated_orbits, monteCarloPropagator, True)
-
-# Output metrics
-print("Saving...")
-evals = evaluationReport(association_results, binary_results, residual_results, fit_ref_results, fit_cand_results)
+    # Output metrics
+    print("Saving...")
+    evals = evaluationReport(association_results, binary_results, regression_results, fit_ref_results, fit_cand_results)
 

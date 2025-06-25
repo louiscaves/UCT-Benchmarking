@@ -2,49 +2,61 @@
 """
 Created on Wed Jun 11 13:40:12 2025
 
-@author: Gabriel Lundin
+@author: Gabriel Lundin (optimized by ChatGPT)
 """
 
-import pandas as pd, numpy as np
+import pandas as pd
+import numpy as np
 from scipy.stats import chi2
+from concurrent.futures import ProcessPoolExecutor
 
-def _propRef(ref_orbits,cand_orbits,propagator):
+# --- Helper Functions ---
+def _propagate_single(args):
+    """Helper function to allow multiprocessing of state propagation"""
+    
+    state, cov, t_start, t_end, satPars, propagator = args
+    return propagator(state, cov, t_start, t_end, 10, satPars)
+
+def _propRef(ref_orbits, cand_orbits, propagator):
     '''
     Internal function to propagate reference orbits to candidate ones.
     Returns the propagated references.
     '''
 
-    #Extract relevant epochs
+    # Extract relevant epochs and reference values
     candidateEpochs = pd.to_datetime(cand_orbits['epoch'].values)
     referenceEpochs = pd.to_datetime(ref_orbits['epoch'].values)
-
-    # Extract reference state vector and covariance
     state_cols = ['xpos', 'ypos', 'zpos', 'xvel', 'yvel', 'zvel']
     referenceStates = ref_orbits[state_cols].values
-    referenceCovariance = ref_orbits['cov_matrix'].values
-
-    # Extract Phyical Parameters
+    referenceCovs = ref_orbits['cov_matrix'].values
     mass  = ref_orbits['mass'].values
     area  = ref_orbits['crossSection'].values
     drag  = ref_orbits['dragCoeff'].values
     solar = ref_orbits['solarRadPressCoeff'].values
 
-    # Loop through each reference and propagate to candidate, values in array should be in order
-    propagatedStates = []
-    propagatedCovariance = []
-    for j in range(len(ref_orbits)):
-        satPars = [mass[j], area[j], drag[j], solar[j]]
-        tempState, tempCov = propagator(referenceStates[j],referenceCovariance[j],referenceEpochs[j],candidateEpochs[j],10,satPars)
-        propagatedStates.append(tempState)
-        propagatedCovariance.append(tempCov)
+    # Prepare arguments for parallel execution
+    args_list = [
+        (referenceStates[j], referenceCovs[j], referenceEpochs[j], candidateEpochs[j],
+         [mass[j], area[j], drag[j], solar[j]], propagator)
+        for j in range(len(ref_orbits))
+    ]
+
+    # Run propagation in parallel
+    with ProcessPoolExecutor() as executor:
+        results = list(executor.map(_propagate_single, args_list))
+
+    # Separate results
+    propagatedStates, propagatedCovs = zip(*results)
+
+    # Format into dataframe
     propagatedReference = pd.DataFrame({
-        'xpos': [float(vec[0]) for vec in propagatedStates],
-        'ypos': [float(vec[1]) for vec in propagatedStates],
-        'zpos': [float(vec[2]) for vec in propagatedStates],
-        'xvel': [float(vec[3]) for vec in propagatedStates],
-        'yvel': [float(vec[4]) for vec in propagatedStates],
-        'zvel': [float(vec[5]) for vec in propagatedStates],
-        'cov_matrix': propagatedCovariance
+        'xpos': [vec[0] for vec in propagatedStates],
+        'ypos': [vec[1] for vec in propagatedStates],
+        'zpos': [vec[2] for vec in propagatedStates],
+        'xvel': [vec[3] for vec in propagatedStates],
+        'yvel': [vec[4] for vec in propagatedStates],
+        'zvel': [vec[5] for vec in propagatedStates],
+        'cov_matrix': propagatedCovs
     })
     return propagatedReference
 
@@ -64,31 +76,25 @@ def _compute_MD(truth, estimation):
         ValueError: If truth and estimation have varying sizes.
         
     """
-    
-    if not (truth.shape[0] == estimation.shape[0]):
+
+    if truth.shape[0] != estimation.shape[0]:
         raise ValueError("Inputs must have same number of vectors.")
-    point_size = truth.shape[0]
-        
-    # Compute MD
+
     state_cols = ['xpos', 'ypos', 'zpos', 'xvel', 'yvel', 'zvel']
     x_true = truth[state_cols].values
     x_est = estimation[state_cols].values
-    
-    MD = np.zeros(point_size)
-    for i in range(point_size):
+    MD = np.zeros(len(x_true))
+
+    for i in range(len(x_true)):
         delta = x_est[i] - x_true[i]
         cov = truth['cov_matrix'].iloc[i] + estimation['cov_matrix'].iloc[i]
-    
         try:
             cov_inv = np.linalg.pinv(cov)
             if not _is_psd(cov_inv):
                 cov_inv = _safe_inverse_psd(cov)
-            d2 = delta.T @ cov_inv @ delta
+            MD[i] = delta.T @ cov_inv @ delta
         except np.linalg.LinAlgError:
-            d2 = np.nan
-        
-        MD[i] = d2
-    
+            MD[i] = np.nan
     return MD
 
 def _compute_NEES(truth, estimation):
@@ -107,50 +113,37 @@ def _compute_NEES(truth, estimation):
         ValueError: If truth and estimation have varying sizes.
         
     """
-    
-    if not (truth.shape[0] == estimation.shape[0]):
+
+    if truth.shape[0] != estimation.shape[0]:
         raise ValueError("Inputs must have same number of vectors.")
-    point_size = truth.shape[0]
-        
-    # Compute NEES
+
     state_cols = ['xpos', 'ypos', 'zpos', 'xvel', 'yvel', 'zvel']
     x_true = truth[state_cols].values
     x_est = estimation[state_cols].values
-    
-    NEES = np.zeros(point_size)
-    for i in range(point_size):
+    NEES = np.zeros(len(x_true))
+
+    for i in range(len(x_true)):
         delta = x_est[i] - x_true[i]
         cov = estimation['cov_matrix'].iloc[i]
-    
         try:
             cov_inv = np.linalg.pinv(cov)
             if not _is_psd(cov_inv):
                 cov_inv = _safe_inverse_psd(cov)
-            d2 = delta.T @ cov_inv @ delta
+            NEES[i] = delta.T @ cov_inv @ delta
         except np.linalg.LinAlgError:
-            d2 = np.nan
-        
-        NEES[i] = d2
-    
+            NEES[i] = np.nan
     return NEES
 
 def _safe_inverse_psd(cov, tol=1e-10):
-    # Pseudo-inverse
     cov_inv = np.linalg.pinv(cov)
-    
-    # Enforce symmetry
-    cov_inv = (cov_inv + cov_inv.T) / 2
-
-    # Clip small negative eigenvalues to 0 (or tol)
+    cov_inv = (cov_inv + cov_inv.T) / 2  # enforce symmetry
     eigvals, eigvecs = np.linalg.eigh(cov_inv)
-    eigvals_clipped = np.clip(eigvals, tol, None)  # ensure all ≥ tol
-    cov_inv_psd = eigvecs @ np.diag(eigvals_clipped) @ eigvecs.T
-    return cov_inv_psd
+    eigvals_clipped = np.clip(eigvals, tol, None)
+    return eigvecs @ np.diag(eigvals_clipped) @ eigvecs.T
 
 def _is_psd(matrix):
-    eigvals = np.linalg.eigvalsh(matrix)  # faster for symmetric matrices
-    return np.all(eigvals >= -1e-10)
-    
+    return np.all(np.linalg.eigvalsh(matrix) >= -1e-10)
+
 def regressionMetrics(ref, candidate, propagator):
     """
     Computes various useful statistical scores for state vector residuals.
@@ -175,70 +168,39 @@ def regressionMetrics(ref, candidate, propagator):
         raise ValueError("Inputs must have same number of vectors.")
     elif ref.shape[0] > candidate.shape[0]:
         ref = ref[ref['satNo'].isin(candidate['satNo'])]
-    
-    # Number of state vectors
+
     point_size = ref.shape[0]
-    
-    # Propagate the reference states to the candidate epochs using the specified propagator
-    prop_ref = _propRef(ref, candidate, propagator)
-    
-    # Initialize a DataFrame to store evaluation statistics
-    stats = pd.DataFrame()
-    
-    # --- Mahalanobis Distance (MD) & p-score ---
-    
-    # Compute Mahalanobis Distance between propagated reference and candidate states
-    MD = _compute_MD(prop_ref, candidate)
-    
-    # Add MD and its chi-squared p-score (for 6 DOF: 3 position + 3 velocity)
-    stats['Mahalanobis Distance'] = MD
-    stats['MD P-Score'] = 1 - chi2.cdf(MD, df=6)
-    
-    # --- Error Norms ---
-    
-    # Define state columns of the state vector
     state_cols = ['xpos', 'ypos', 'zpos', 'xvel', 'yvel', 'zvel']
     pos_cols = ['xpos', 'ypos', 'zpos']
     vel_cols = ['xvel', 'yvel', 'zvel']
-    
-    # Compute total Euclidean error norm over all state components
+
+    # Propagate reference to candidate epochs
+    prop_ref = _propRef(ref, candidate, propagator)
+    stats = pd.DataFrame()
+
+    # Mahalanobis Distance and p-score
+    MD = _compute_MD(prop_ref, candidate)
+    stats['Mahalanobis Distance'] = MD
+    stats['MD P-Score'] = 1 - chi2.cdf(MD, df=6)
+
+    # Euclidean Error Norms
     delta = candidate[state_cols].values - prop_ref[state_cols].values
     stats['Total Error Norm'] = np.linalg.norm(delta, axis=1)
-    
-    # Compute position-only Euclidean error norm
+
     delta = candidate[pos_cols].values - prop_ref[pos_cols].values
     stats['Position Error Norm'] = np.linalg.norm(delta, axis=1)
-    
-    # Compute velocity-only Euclidean error norm
+
     delta = candidate[vel_cols].values - prop_ref[vel_cols].values
     stats['Velocity Error Norm'] = np.linalg.norm(delta, axis=1)
-    
-    # --- Bias Metrics ---
-    
-    # Compute component-wise bias (mean error) for each state dimension
-    stats[['XPos Bias','YPos Bias','ZPos Bias','XVel Bias','YVel Bias','ZVel Bias']] = \
-        1/point_size * (candidate[state_cols] - prop_ref[state_cols])
-    
-    # Compute total bias (summed across all dimensions) per vector
-    stats['Total Bias'] = np.sum(
-        1/point_size * (candidate[state_cols] - prop_ref[state_cols]), axis=1
-    )
-    
-    # --- NEES & p-score ---
-    
-    # Compute NEES (Normalized Estimation Error Squared)
+
+    # Bias
+    bias = candidate[state_cols].values - prop_ref[state_cols].values
+    stats[[f'{col} Bias' for col in state_cols]] = bias / point_size
+    stats['Total Bias'] = np.sum(bias / point_size, axis=1)
+
+    # NEES and p-score
     NEES = _compute_NEES(ref, candidate)
-    
-    # Add NEES and its chi-squared p-score
     stats['NEES'] = NEES
     stats['NEES P-Score'] = 1 - chi2.cdf(NEES, df=6)
-    
-    # Return the DataFrame with all evaluation metrics
+
     return stats
-
-    
-
-
-
-
-

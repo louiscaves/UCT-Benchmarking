@@ -5,11 +5,10 @@
 # to be run after running UCTP
 
 # === Import Required Libraries ===
+import time
 import pandas as pd
 import os
 import numpy as np
-import json
-import ast
 
 # === Import Local Dependencies ==
 from libraries.readData import readData
@@ -22,7 +21,9 @@ from libraries.evaluationReport import evaluationReport
 
 # === Main Execution Block ===
 if __name__ == "__main__":
-    
+
+    start = time.perf_counter()
+
     # Fix potential current working dir issues
     os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
@@ -50,4 +51,7 @@ if __name__ == "__main__":
     # Output metrics
     print("Saving...")
     evals = evaluationReport(association_results, binary_results, regression_results, fit_ref_results, fit_cand_results)
+    end = time.perf_counter()
 
+    # Print time elapsed
+    print(f"Elapsed time: {(end - start) / 60:.2f} minutes")

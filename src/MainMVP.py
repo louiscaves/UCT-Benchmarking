@@ -11,8 +11,8 @@ import os, sys, subprocess
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
 # Generate dataset
-print("Generating sample dataset")
-subprocess.run([sys.executable, "Create_Dataset.py"], check=True)
+#print("Generating sample dataset")
+#subprocess.run([sys.executable, "Create_Dataset.py"], check=True)
 
 # Run dummy UCTP
 from libraries.dummyUCTP import dummy as UCTP
@@ -20,5 +20,5 @@ print("Running dummy UCTP")
 UCTP("./data/ref_obs.csv", "")
 
 # Run evaluation
-print("Beginning Eval")
-subprocess.run([sys.executable, "Evaluation.py"], check=True)
+#print("Beginning Eval")
+#subprocess.run([sys.executable, "Evaluation.py"], check=True)

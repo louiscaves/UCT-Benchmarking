@@ -1,88 +1,58 @@
-# imports
 import pandas as pd
 import urllib3
-import json
-from collections import Counter
-
 from sklearn.metrics import (
     accuracy_score,
     cohen_kappa_score,
     matthews_corrcoef,
     balanced_accuracy_score
 )
-import ast
+
 urllib3.disable_warnings()
 
-def binaryMetrics(ref_obs,associated_orbits):
-    candidates = associated_orbits
-    ref = ref_obs
+def binaryMetrics(ref_obs, associated_orbits):
+    # Extract reference IDs and satellite numbers
+    refPruned = ref_obs[['id', 'satNo']].copy()
 
-    refPruned = ref[['id', 'satNo']]
+    # --- Vectorized expansion of sourcedData ---
+    obs_to_sat = []
 
-    # Your original mapping function
-    def map_obs_to_sats(obs_ids):
-        id_to_sat = refPruned.set_index('id')['satNo'].to_dict()
-        return [id_to_sat[obs_id] for obs_id in obs_ids if obs_id in id_to_sat]
+    for _, row in associated_orbits.iterrows():
+        satNo = row['satNo']
+        for obs_id in row['sourcedData']:
+            obs_to_sat.append({'id': obs_id, 'satNo': satNo})
 
-    # Apply the function
-    candidates['trueSatNo'] = candidates['sourcedData'].apply(map_obs_to_sats)
+    ObsSatCandidates = pd.DataFrame(obs_to_sat)
 
-    obs_to_sat = []  # Start with an empty list
+    # --- Merge with reference truth ---
+    merged = pd.merge(refPruned, ObsSatCandidates, on='id', how='left', suffixes=('_true', '_pred'))
 
-    for _, row in candidates.iterrows():
-        # Split the comma-separated string into a list of observation IDs
-        obs_ids = row['sourcedData']
-        assoc_sat_no = row['satNo']
-        
-        for obs_id in obs_ids:
-            obs_to_sat.append({'id': obs_id.strip(), 'satNo': assoc_sat_no})
+    # Determine match
+    merged['match'] = merged['satNo_true'] == merged['satNo_pred']
 
-    # Create the DataFrame once, after the loop
-    ObsSatcandidates= pd.DataFrame(obs_to_sat)
+    # Count classification outcomes
+    total_obs = len(refPruned)
+    total_correlated = merged['satNo_pred'].notna().sum()
+    true_positives = merged['match'].sum()
+    false_positives = total_correlated - true_positives
+    false_negatives = total_obs - total_correlated
+    true_negatives = 0  # this definitely won't cause problems later on [LMK]
 
+    # Prepare binary class vectors for metrics
+    y_true = merged['match'].astype(int)
+    y_pred = merged['satNo_pred'].notna().astype(int)
 
-
-    # Correct merge
-    candidates_merged = pd.merge(refPruned, ObsSatcandidates, on='id', how='left')
-
-    # # Compare the satellite numbers
-    candidates_merged['match'] = candidates_merged['satNo_x'] == candidates_merged['satNo_y']
-    merge_pruned = candidates_merged.dropna(axis=0)
-
-    TotalObs = len(ref)
-    totalCorrelated = len(obs_to_sat)
-    TruePositives = merge_pruned['match'].sum()
-    FalsePositives = totalCorrelated - TruePositives
-    TrueNegatives = 0 # this definitely won't cause problems later on [LMK]
-    FalseNegatives = TotalObs - totalCorrelated
-        
-
-    
-
-    y_true = candidates_merged['match'].astype(int)
-    y_pred = candidates_merged['satNo_y'].notnull().astype(int)
-
-    accuracy = accuracy_score(y_true, y_pred)
-    cohen = cohen_kappa_score(y_true, y_pred)
-    mcc = matthews_corrcoef(y_true, y_pred)
-    balanced_acc = balanced_accuracy_score(y_true, y_pred)
-
+    # --- Compute standard classification metrics ---
     metrics_dict = {
-        'TotalObs': [TotalObs],
-        'TotalCorrelated': [totalCorrelated],
-        'TruePositives': [int(TruePositives)],
-        'FalsePositives': [int(FalsePositives)],
-        'TrueNegatives': [TrueNegatives],
-        'FalseNegatives': [int(FalseNegatives)],
-        'Accuracy': [accuracy],
-        'BalancedAccuracy': [balanced_acc],
-        'CohenKappa': [cohen],
-        'MatthewsCorrCoef': [mcc]
+        'TotalObs': [total_obs],
+        'TotalCorrelated': [total_correlated],
+        'TruePositives': [int(true_positives)],
+        'FalsePositives': [int(false_positives)],
+        'TrueNegatives': [true_negatives],
+        'FalseNegatives': [int(false_negatives)],
+        'Accuracy': [accuracy_score(y_true, y_pred)],
+        'BalancedAccuracy': [balanced_accuracy_score(y_true, y_pred)],
+        'CohenKappa': [cohen_kappa_score(y_true, y_pred)],
+        'MatthewsCorrCoef': [matthews_corrcoef(y_true, y_pred)]
     }
 
-    binary_results = pd.DataFrame(metrics_dict)
-    candidates = candidates.drop(columns='trueSatNo')
-    return binary_results
-
-
-
+    return pd.DataFrame(metrics_dict)

@@ -51,7 +51,7 @@ def retrieveResiduals(args):
 
     # Pull epoch, ra, and dec from filtered ref observation dataframe
     ids = ref_obs_filtered["id"]
-    epochs = pd.to_datetime(ref_obs_filtered["obTime"]).reset_index(drop=True)
+    epochs = pd.to_datetime(ref_obs_filtered["obTime"]).reset_index(drop=True).to_list()
     alphas = ref_obs_filtered["ra"].to_numpy()
     deltas = ref_obs_filtered["declination"].to_numpy()
 
@@ -64,23 +64,24 @@ def retrieveResiduals(args):
     # Initialize RMSE
     rmse = 0
 
+    # Find list of propagated states at each obs time
+    X_propagated = propFunc(X, t_X, epochs, satParams)
+
     # Loop through each observation associated with the current iterations state
     for j, row2 in enumerate(obs):
 
         # Sort current observation
-        t_obs = epochs[j]
         alpha_obs, delta_obs = row2
 
         # Covert ra and dec to radians
         alpha_obs = np.deg2rad(alpha_obs)
         delta_obs = np.deg2rad(delta_obs)
 
-        # Propagate the state to the current iteration's observation
-        X_obs_est = propFunc(X, 0, t_X, t_obs, 0, satParams)
-        #X_obs_est = np.array([2, 4, 5, 7, 8, 9]).reshape(-1, 1)
+        # Pull the propagated state at the current iteration's observation
+        X_prop_temp = X_propagated[j]
 
         # Convert propagated state to RA and Dec
-        x, y, z = X_obs_est[0:3]
+        x, y, z = X_prop_temp[0:3]
         r = np.sqrt(x**2 + y**2 + z**2)
         alpha_obs_est = np.arctan2(y, x) % (2*np.pi)
         delta_obs_est = np.arcsin(z / r)
@@ -95,13 +96,9 @@ def retrieveResiduals(args):
         new_row = np.array([res_temp])
         res = np.vstack([res, new_row])
 
-        # Define new state at current observation time
-        t_X = t_obs
-        X = X_obs_est
-
     # Finalize rmse (rads) for current state
     if obs.shape[0] > 0:
-        rmse = np.sqrt(rmse / obs.shape[0]) 
+        rmse = np.sqrt(rmse / obs.shape[0])
 
     # Detemine mean and std of residuals for current state
     mu = np.mean(res)
@@ -114,7 +111,7 @@ def retrieveResiduals(args):
     # Create dictionary of residuals and stats for current state and append to other iterations
     return {
         'id': ids.tolist(),
-        'Epoch': epochs.tolist(),
+        'Epoch': epochs,
         'Residuals': res.squeeze().tolist(),
         'RMSE': rmse,
         'Mean': mu,
@@ -129,7 +126,7 @@ def fitMetrics(ref_obs, mode_df, propFunc, flag):
     
     Inputs:
     ref_obs - Dataframe of reference observations
-    mode_df - Either the associated_orbits or 
+    mode_df - Either the associated_orbits or uctp_output dataframe
     propFunc - propagator
     flag - Boolean to represent the mode_df used
         --> True  :  use associated_orbits dataframe
@@ -163,3 +160,4 @@ fit_residuals = fitMetrics(ref_obs, associated_orbits, 0, flag)
 #print(fit_residuals["Residuals"])
 #print(fit_residuals["id"])
 '''
+

@@ -21,7 +21,7 @@
   ],
   "regression_results": [
     {
-      "Mahalanobis Distance": 45940025.9278367,
+      "Mahalanobis Distance": 45939506.114524074,
       "MD P-Score": 0.0,
       "Total Error Norm": 41916.12801520402,
       "Position Error Norm": 41916.12753780501,
@@ -37,7 +37,7 @@
       "NEES P-Score": 0.0
     },
     {
-      "Mahalanobis Distance": 1322048.1149454997,
+      "Mahalanobis Distance": 1322048.088234341,
       "MD P-Score": 0.0,
       "Total Error Norm": 46349.63227522009,
       "Position Error Norm": 46349.63167157689,
@@ -53,7 +53,7 @@
       "NEES P-Score": 0.0
     },
     {
-      "Mahalanobis Distance": 3429268.491621265,
+      "Mahalanobis Distance": 3429140.8449883615,
       "MD P-Score": 0.0,
       "Total Error Norm": 46787.77894988472,
       "Position Error Norm": 46787.77867428226,
@@ -69,7 +69,7 @@
       "NEES P-Score": 0.0
     },
     {
-      "Mahalanobis Distance": 5024887.525307614,
+      "Mahalanobis Distance": 5024897.66345318,
       "MD P-Score": 0.0,
       "Total Error Norm": 37007.38675452538,
       "Position Error Norm": 37007.38597879879,
@@ -85,7 +85,7 @@
       "NEES P-Score": 0.0
     },
     {
-      "Mahalanobis Distance": 21858850.327388734,
+      "Mahalanobis Distance": 21857298.297952823,
       "MD P-Score": 0.0,
       "Total Error Norm": 39765.95070022027,
       "Position Error Norm": 39765.95019377871,
@@ -101,7 +101,7 @@
       "NEES P-Score": 0.0
     },
     {
-      "Mahalanobis Distance": 871967.818468323,
+      "Mahalanobis Distance": 871962.7787334765,
       "MD P-Score": 0.0,
       "Total Error Norm": 37772.850615838994,
       "Position Error Norm": 37772.8494876942,
@@ -117,7 +117,7 @@
       "NEES P-Score": 0.0
     },
     {
-      "Mahalanobis Distance": 9284865.64166784,
+      "Mahalanobis Distance": 8999612.155148424,
       "MD P-Score": 0.0,
       "Total Error Norm": 27768.15178676187,
       "Position Error Norm": 27768.150991475108,
@@ -133,7 +133,7 @@
       "NEES P-Score": 0.0
     },
     {
-      "Mahalanobis Distance": 2168913.739386422,
+      "Mahalanobis Distance": 2406682.336749125,
       "MD P-Score": 0.0,
       "Total Error Norm": 26170.654443292882,
       "Position Error Norm": 26170.653234469286,

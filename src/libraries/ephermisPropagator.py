@@ -43,7 +43,7 @@ def  ephemerisPropagator(stateVector,initialEpoch,finalEpoch,satelliteParameters
     from orekit.pyhelpers import setup_orekit_curdir
 
     orekit.initVM()
-    setup_orekit_curdir(from_pip_library=True)
+    setup_orekit_curdir()
 
     # orekit class imports
     from org.orekit.frames import FramesFactory

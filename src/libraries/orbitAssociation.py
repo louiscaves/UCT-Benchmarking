@@ -13,9 +13,7 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 
 def _compute_cost_column(j, truth_state, truth_cov, t_epoch, satPars, est_epochs, est_states, propagator):
     try:
-        propagated_states = np.array([
-            propagator(truth_state, truth_cov, t_epoch, e, 0, satPars) for e in est_epochs
-        ])
+        propagated_states = np.array(propagator(truth_state, t_epoch, est_epochs, satPars))
         deltas = est_states - propagated_states
         errors = np.linalg.norm(deltas, axis=1)
         return j, errors
@@ -57,7 +55,7 @@ def orbitAssociation(truth, est, propagator):
     state_cols = ['xpos', 'ypos', 'zpos', 'xvel', 'yvel', 'zvel']
 
     # Convert to arrays for computation speed
-    est_epochs = pd.to_datetime(est['epoch'].values)
+    est_epochs = pd.to_datetime(est['epoch'].values).to_list()
     est_states = est[state_cols].values
 
     truth_epochs = pd.to_datetime(truth['epoch'].values)

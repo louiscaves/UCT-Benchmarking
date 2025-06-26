@@ -33,7 +33,7 @@ if __name__ == "__main__":
 
     # Perform orbit association
     print("Associating orbits")
-    associated_orbits, association_results, nonassociated_orbits = orbitAssociation(ref_orbits, uctp_output, monteCarloPropagator)
+    associated_orbits, association_results, nonassociated_orbits = orbitAssociation(ref_orbits, uctp_output, ephemerisPropagator)
     associated_orbits.to_csv("associated_orbits.csv", index=False)
 
     # Obtain binary metrics

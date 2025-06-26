@@ -147,7 +147,6 @@ def  monteCarloPropagator(stateVector,covariance,initialEpoch,finalEpoch,N=0,sat
 
     # Propagate mean state vector
     propagator_num.setInitialState(initial_state)
-    print(finalAbsDate)
     finalMeanState = propagator_num.propagate(finalAbsDate)
     pvT = finalMeanState.getPVCoordinates()
     finalStateVector = np.concatenate((np.array(pvT.getPosition().toArray()),np.array(pvT.getVelocity().toArray())))
@@ -256,7 +255,7 @@ if __name__ =="__main__":
 
 
 
-    finalState = MonteCarloPropagation(initialState,initialCov,initialEpoch,finalEpoch,0, satPar)
+    finalState = monteCarloPropagator(initialState,initialCov,initialEpoch,finalEpoch,0, satPar)
     print(finalState)
     #print(finalCov)
 

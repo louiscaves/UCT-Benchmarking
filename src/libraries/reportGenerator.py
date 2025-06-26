@@ -1,6 +1,9 @@
 from fpdf import FPDF
 import json
 import os 
+import matplotlib.pyplot as plt
+import matplotlib.dates as mdates
+from datetime import datetime, timedelta
 
 
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
@@ -17,8 +20,7 @@ with open('../data/raw_results.json', 'r') as file:
 
 title = 'UCTP Benchmark Results'
 
-test = regres[1]
-print(test)
+
 pdf = FPDF()
 
 pdf.add_page()
@@ -30,9 +32,13 @@ pdf.set_margins(left=25.4, top=25.4, right=25.4)
 
 # Set fill color to red (RGB)
 pdf.set_fill_color(0, 6, 65)
-
 # Draw filled rectangle at (x=0, y=0), width=210mm (A4), height=20mm
 pdf.rect(x=0, y=0, w=210, h=25, style='F')  # 'F' means filled
+
+
+pdf.set_fill_color(195, 41, 44)
+pdf.rect(x=0, y=24, w=210, h=5, style='F')  # 'F' means filled
+
 
 pdf.set_font('Times','B',18)
 pdf.set_text_color(255, 255, 255)  # White text
@@ -43,6 +49,8 @@ pdf.image("Reverse_IH-Horizontal_VT-ARC.png", x=5, y=5, w=50)
 pdf.image("SSC logo.png", x=170, y=3, w=12)
 pdf.image("TAB_LAB_invert_1.png", x=185, y=3, w=20)
 pdf.image("sean_explains.png", x=10, y=20, w=20)
+pdf.image("TicTac.png",  x=195, y=285, w=5)
+
 pdf.ln(15)  # ← Adds 15 units of vertical space
 
 ##### ORBIT ASSOCIATION
@@ -105,7 +113,7 @@ pdf.set_xy(10,90)
 Regr_label = ["Mahalanobis","MD P-Score",
               "Pos. Error Norm", "Vel. Error Norm","Total Bias", "NEES", "NEES P-Score"]
 pdf.set_x(pdf.l_margin)
-pdf.cell(col_width/2, row_height, "Orbit", border=1)
+pdf.cell(col_width/2, row_height, "Orbit", border=1, align="C")
 for label in Regr_label:
     pdf.cell(col_width, row_height, label, border=1, align="C")    
 pdf.ln(row_height)
@@ -126,5 +134,52 @@ for x in range(number):
 
 
 
+########## FIT REFERENCE
+# Step 1: Create and save the graph with matplotlib
+earliest = datetime(2099, 6, 23, 15, 30)
+latest = datetime(1970,1,1,00,00,00)
+fig, ax = plt.subplots()
+for j in range(len(fit_ref)):
+    fit_current = fit_ref[j]
+    x = fit_current["Epoch"]
+    y = fit_current["Residuals"]
+    x_cov= []
+    for i in range(len(x)):
+        x_cov.append(datetime.fromisoformat(x[i]))
+    earliest = min(earliest, min(x_cov))
+    latest = max(latest, max(x_cov))
+    ax.plot(x_cov, y, marker='o', label= str(j+1) )
+
+
+step = timedelta(hours=3)
+x_grid = []
+current = earliest
+while current <= latest:
+    x_grid.append(current)
+    current += step
+
+
+
+ax.set_xticks(x_grid)
+plt.gca().xaxis.set_major_formatter(mdates.DateFormatter('%m-%d %H:%M'))
+
+plt.gcf().autofmt_xdate()  # Auto-rotate date labels
+plt.xlabel("epoch")
+plt.ylabel("1/km")
+plt.grid(True)
+plt.title("Residuals of all Satellites over time")
+plt.legend()
+plt.legend(loc='upper left')      # Choose position
+plt.legend(fontsize=10)           # Set font size
+
+graph_filename = "graph.png"
+plt.savefig(graph_filename)
+plt.close()
+
+# Step 2: Insert the image into a PDF with FPDF
+pdf.set_font("Arial", size=12)
+
+# Insert the graph image (you can adjust x, y, w, h for position and size)
+pdf.image(graph_filename, x=10, y=200, w=100)
 
 pdf.output('report.pdf', 'F')

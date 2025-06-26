@@ -7,7 +7,7 @@ Created on Mon Jun 23 14:18:20 2025
 
 import pandas as pd, json, numpy as np
 
-from libraries.apiIntegration import generateCov
+from libraries.generateCov import generateCov
 
 def readData(ref_obs_path, ref_orbits_path, dataset_path, uctp_output_path):
     

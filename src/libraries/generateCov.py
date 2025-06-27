@@ -1,22 +1,26 @@
 import numpy as np
 import pandas as pd
 import ast
-from org.hipparchus.geometry.euclidean.threed import Vector3D
 
 from orekit.pyhelpers import JArray_double2D
 
 # Import Orekit
+import orekit
 from orekit.pyhelpers import setup_orekit_curdir
 from org.orekit.utils import PVCoordinates
 from org.orekit.orbits import EquinoctialOrbit, OrbitType, PositionAngleType
 from org.orekit.time import AbsoluteDate, DateComponents, TimeComponents, TimeScalesFactory
 from org.orekit.frames import FramesFactory
 from org.orekit.bodies import CelestialBodyFactory
+from orekit import JArray_double
 
+orekit.initVM()
 setup_orekit_curdir()
 FRAME = FramesFactory.getEME2000()
 earth = CelestialBodyFactory.getEarth()
 MU_EARTH = earth.getGM()
+
+from org.hipparchus.geometry.euclidean.threed import Vector3D
 
 def _safe_parse_array(x):
     if isinstance(x, (np.ndarray, list)):
@@ -64,13 +68,20 @@ def _convert_eq_to_cartesian(row):
         J = J = JArray_double2D(6,6)
 
         orbit.getJacobianWrtParameters(PositionAngleType.MEAN, J)
+        
+        J2 = np.zeros((6,6))
+        
+        for i in range(6):
+            temp = JArray_double.cast_(J[i])
+            for j in range(6):
+                J2[i,j] = temp[j]
 
         # cov_matrix is in km units: convert to meters
         S = np.diag([1e3] * 6)  # km → m
         cov_m = S @ row['cov_matrix'] @ S.T
 
         # Apply transformation
-        cov_cart_m = J @ cov_m @ J.T
+        cov_cart_m = J2 @ cov_m @ J2.T
 
         # Convert back to km
         S_inv = np.diag([1e-3] * 6)

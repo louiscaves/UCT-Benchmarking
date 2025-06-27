@@ -165,7 +165,7 @@ plt.gca().xaxis.set_major_formatter(mdates.DateFormatter('%m-%d %H:%M'))
 
 plt.gcf().autofmt_xdate()  # Auto-rotate date labels
 plt.xlabel("epoch")
-plt.ylabel("1/km")
+plt.ylabel("rad")
 plt.grid(True)
 plt.title("Residuals of all Satellites over time")
 plt.legend()

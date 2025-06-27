@@ -5,7 +5,7 @@ Created on Fri Jun  6 08:51:11 2025
 @author: Gabriel Lundin
 """
 
-import requests, base64, warnings, pandas as pd, re, datetime, asyncio, aiohttp, time, numpy as np, ast
+import requests, base64, warnings, pandas as pd, re, datetime, asyncio, aiohttp, time, numpy as np
 
 # Because HTTPS is annoying
 def _supress_warn():
@@ -481,16 +481,15 @@ def async_UDL_batch_query(token, service, params_list, dt=0.1, count=False, hist
         ClientResponseError: If a query fails.
     """
     try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
         return asyncio.run(_batch_UDL_query(token,service,params_list,dt,count,history))
-    except RuntimeError as e:
-        if "asyncio.run() cannot be called from a running event loop" in str(e):
-            import nest_asyncio
-            nest_asyncio.apply()
-            return asyncio.get_event_loop().run_until_complete(
-                _batch_UDL_query(token,service,params_list,dt,count,history)
-            )
-        else:
-            raise
+    else:
+        import nest_asyncio
+        nest_asyncio.apply()
+        return asyncio.get_event_loop().run_until_complete(
+            _batch_UDL_query(token,service,params_list,dt,count,history)
+        )
 
 def generate_dataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_datapoints=0,endTime='now',elsetMode=False):
     """

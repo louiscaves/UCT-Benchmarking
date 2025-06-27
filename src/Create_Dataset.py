@@ -13,6 +13,7 @@ import json
 # === Import Local Dependencies ===
 import libraries.apiIntegration as apiI
 from libraries.unitConversion import unitConversion
+import libraries.dataManipulation as dataM
 
 # import 
 
@@ -34,7 +35,7 @@ os.chdir(os.path.dirname(os.path.abspath(__file__)))
 # TODO: For now, we're just using default data/calibration satellites
 satIDs = np.array([1328, 5398, 7646, 8820, 16908, 19751, 20026, 22195, 22314, 22824, 23613, 24876, 25544, 26360, 27566, 27944, 32711, 36508, 39070, 39086, 39504, 40730, 41240, 41335, 42915, 43476, 43477, 43873, 46826, 48859])
 
-timeframe = 7
+timeframe = 1
 timeunit = 'days'
 end_timestamp = 'now'
 
@@ -91,6 +92,7 @@ orbitTruthData = unitConversion(orbitTruthData)
 
 # Downsample: if data had a greater number of real obs than data quality selection, remove some at random
 # TODO
+obsTruthData, dataset = dataM.increaseTrackDistance(obsTruthData,dataset,orbitTruthData,0.25,2)
 
 # Save all data as csv (input into blackbox)
 # Output is in UDL format for now

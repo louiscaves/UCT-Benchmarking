@@ -93,14 +93,9 @@ orbitTruthData = unitConversion(orbitTruthData)
 
 # Downsample: if data had a greater number of real obs than data quality selection, remove some at random
 # TODO
-print("Downsample")
-obsTruthData, dataset = dataM.downsample(obsTruthData,dataset,0.25,0.7)
-start_time = time.perf_counter()
-print("Orbit Coverage")
-obsTruthData, dataset = dataM.lowerOrbitCoverage(obsTruthData, dataset, orbitTruthData, 0.25, 0.2)
-time_elapsed = time.perf_counter() - start_time
-print("Track Length")
-obsTruthData, dataset = dataM.increaseTrackDistance(obsTruthData,dataset,orbitTruthData,0.25,2)
+#obsTruthData, dataset = dataM.downsample(obsTruthData,dataset,0.25,0.7)
+#obsTruthData, dataset = dataM.lowerOrbitCoverage(obsTruthData, dataset, orbitTruthData, 0.25, 0.2)
+#obsTruthData, dataset = dataM.increaseTrackDistance(obsTruthData,dataset,orbitTruthData,0.25,2)
 
 # Save all data as csv (input into blackbox)
 # Output is in UDL format for now

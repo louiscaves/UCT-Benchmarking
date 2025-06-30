@@ -5,7 +5,7 @@ Created on Thu Jun 12 16:35:21 2025
 @author: Gabriel Lundin
 """
 
-import numpy as np, matplotlib.pyplot as plt
+import numpy as np, matplotlib.pyplot as plt, pandas as pd
 
 from scipy.optimize import minimize_scalar
 
@@ -115,6 +115,7 @@ def orbitCoverage(obs, orbElems):
     
     Returns:
         float: Percentage of orbit coverage.
+        DataFrame: Sorted 2D polygon points with observation IDs.
     """
     
     vectors, _ = _obs_projections(obs,orbElems)
@@ -147,7 +148,12 @@ def orbitCoverage(obs, orbElems):
     # Find circumscribing circle area
     circArea = np.pi*orbElems['Semi-Major Axis']**2
     
-    return area/circArea
+    # Create point df for other functions
+    sorted_ids = obs['id'].iloc[sort_order].reset_index(drop=True)
+    polygon_df = pd.DataFrame(sorted_polygon_2d, columns=['x', 'y'])
+    polygon_df['id'] = sorted_ids
+    
+    return area/circArea, polygon_df
 
 def plotCoverage(obs, orbElems):
     """
@@ -227,7 +233,7 @@ def plotCoverage(obs, orbElems):
     plt.scatter(x_2d, y_2d, label='Observations', color='black', marker="x")
     plt.scatter(x_c2d, y_c2d, label='Obs Projections', color='black')
     plt.plot(x_c2d, y_c2d, color='blue')
-    plt.plot(circle_x, circle_y, label='Circumscribing Circle', color='red', linestyle='--')
+    plt.plot(circle_x, circle_y, label='Circumscribing Circle', color=  'red', linestyle='--')
     plt.fill(x_c2d, y_c2d, alpha=0.1, label='Area Contained in Observations', facecolor='cyan')
 
     plt.gca().set_aspect('equal')

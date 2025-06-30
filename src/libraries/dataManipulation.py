@@ -8,6 +8,9 @@ Created on Fri Jun 27 11:45:50 2025
 import pandas as pd
 import numpy as np
 
+from libraries.orbitCoverage import orbitCoverage
+
+
 
 def downsample(ref_obs, dataset, objp, samplep, bins=10, rand=None):
     '''
@@ -28,10 +31,13 @@ def downsample(ref_obs, dataset, objp, samplep, bins=10, rand=None):
     # Set seed if specified
     if rand is not None:
         np.random.seed(rand)
+        rng = np.random.default_rng(rand)
+    else:
+        rng = np.random.default_rng()
 
     # Select sats to downsample
     satIDs = ref_obs["satNo"].dropna().unique()
-    sampled_satIDs = np.random.choice(
+    sampled_satIDs = rng.choice(
         satIDs, size=int(len(satIDs)*objp), replace=False)
     sampled_satID_set = set(sampled_satIDs)  # Faster lookup
 
@@ -39,12 +45,12 @@ def downsample(ref_obs, dataset, objp, samplep, bins=10, rand=None):
     ref_obs['time_bin'] = pd.qcut(ref_obs["obTime"], q=bins, duplicates='drop')
 
     # Sort obs for performance
-    grouped_obs = ref_obs.groupby('satNo', sort=False, observed=True)
+    grouped_obs = {sat: df for sat, df in ref_obs.groupby('satNo', observed=True)}
 
     # Perform sampling
     keep_obs = []
     removed_ids = []
-    for sat, sat_df in grouped_obs:
+    for sat, sat_df in grouped_obs.items():
         if sat in sampled_satID_set:
             # Group by (satNo, time_bin), sample each group
             sampled = sat_df.groupby('time_bin', group_keys=False, observed=True).apply(
@@ -65,14 +71,87 @@ def downsample(ref_obs, dataset, objp, samplep, bins=10, rand=None):
     ref_obs = ref_obs.drop('time_bin', axis=1)
     return ref_obs, dataset
 
+def _orbElems(ref_orbits):
+    mu = 3.986004418e5  # Gravitational parameter (km^3/s^2)
+    
+    # Sort orbits by satNo
+    df = ref_orbits.sort_values('epoch').groupby('satNo', observed=True).first().reset_index()
 
-def lowerOrbitCoverage(ref_obs, dataset, objp, coveragep, rand=None):
+    # Generate pos and vel vectors + norms
+    r = df[['xpos', 'ypos', 'zpos']].to_numpy()
+    v = df[['xvel', 'yvel', 'zvel']].to_numpy()
+    sat_nos = df['satNo'].to_numpy()
+
+    r_norm = np.linalg.norm(r, axis=1)
+    v_norm = np.linalg.norm(v, axis=1)
+
+    # Specific angular momentum h = r × v
+    h = np.cross(r, v)
+    h_norm = np.linalg.norm(h, axis=1)
+
+    # Eccentricity vector
+    e_vec = (np.cross(v, h) / mu) - (r / r_norm[:, None])
+    e = np.linalg.norm(e_vec, axis=1)
+
+    # Semi-major axis
+    a = 1 / ((2 / r_norm) - (v_norm**2 / mu))
+
+    # Inclination [deg]
+    i = np.degrees(np.arccos(h[:, 2] / h_norm))
+
+    # Node vector n = k × h
+    k = np.array([0, 0, 1])
+    n_vec = np.cross(np.tile(k, (h.shape[0], 1)), h)
+    n_norm = np.linalg.norm(n_vec, axis=1)
+
+    # RAAN [deg]
+    RAAN = np.degrees(np.arccos(np.clip(n_vec[:, 0] / n_norm, -1, 1)))
+    RAAN[n_vec[:, 1] < 0] = 360 - RAAN[n_vec[:, 1] < 0]
+    RAAN[n_norm == 0] = 0.0  # Equatorial
+
+    # Argument of Perigee [deg]
+    dot_ne = np.einsum('ij,ij->i', n_vec, e_vec)
+    arg_perigee = np.degrees(np.arccos(np.clip(dot_ne / (n_norm * e), -1, 1)))
+    mask = e_vec[:, 2] < 0
+    arg_perigee[mask] = 360 - arg_perigee[mask]
+    arg_perigee[(n_norm == 0) | (e < 1e-8)] = 0.0 # Circular or equitorial
+
+    # True Anomaly [deg]
+    dot_er = np.einsum('ij,ij->i', e_vec, r)
+    true_anom = np.degrees(np.arccos(np.clip(dot_er / (e * r_norm), -1, 1)))
+    true_anom[np.einsum('ij,ij->i', r, v) < 0] = 360 - true_anom[np.einsum('ij,ij->i', r, v) < 0]
+    true_anom[e < 1e-8] = 0.0 # Circular
+
+    # Eccentric Anomaly (in radians)
+    E = 2 * np.arctan(np.tan(np.radians(true_anom / 2)) * np.sqrt((1 - e) / (1 + e)))
+    E = np.mod(E, 2 * np.pi)
+
+    # Mean Anomaly [deg]
+    M = np.degrees(E - e * np.sin(E)) % 360
+
+    # Package results into dictionary
+    orbital_elements = {
+        sat: {
+            "Semi-Major Axis": a[idx],
+            "Eccentricity": e[idx],
+            "Inclination": i[idx],
+            "RAAN": RAAN[idx],
+            "Argument of Perigee": arg_perigee[idx],
+            "Mean Anomaly": M[idx]
+        }
+        for idx, sat in enumerate(sat_nos)
+    }
+    
+    return orbital_elements
+
+def lowerOrbitCoverage(ref_obs, dataset, ref_orbits, objp, coveragep, rand=None):
     '''
     Reduces orbital coverage to a set percentage.
 
     Args:
         ref_obs (Pandas DataFrame): Dataframe of reference observations.
         dataset (Pandas DataFrame): Associated dataframe of decorrelated observations.
+        ref_orbits (Pandas DataFrame): Associated dataframe of orbit state vectors.
         objp (float) Percentage of objects which should contain low-coverage orbits.
         coveragep (float): Max orbital coverage for the chosen objects.
         rand (float): Random seed for reproducability. Defaults to None.
@@ -80,7 +159,104 @@ def lowerOrbitCoverage(ref_obs, dataset, objp, coveragep, rand=None):
     Outputs:
         ref_obs, dataset: Downsampled DataFrames.
     '''
-    return
+    
+    # Set seed if specified
+    if rand is not None:
+        np.random.seed(rand)
+        rng = np.random.default_rng(rand)
+    else:
+        rng = np.random.default_rng()
+    
+    # Compute orbital elements of each satellite via classical mechanics
+    orb_elems = _orbElems(ref_orbits)
+
+    # --------------------------------------------------------------------
+    # Compute current orbit coverage and check current coverages
+    # --------------------------------------------------------------------
+    
+    # Pre-group ref_obs by satNo
+    grouped_obs = {sat: df for sat, df in ref_obs.groupby('satNo', observed=True)}
+    satIDs = list(grouped_obs.keys())
+    
+    # Compute initial coverage
+    coverages = {}
+    
+    for sat, sat_df in grouped_obs.items():
+        if len(sat_df) >= 3:
+            coverages[sat] = orbitCoverage(sat_df, orb_elems.get(sat))
+        else:
+            # Cannot define coverage
+            coverages[sat] = 0
+        
+    # Check how many satellites currently meet the threshold
+    coverage_series = pd.Series(coverages)
+    low_coverage_sats = coverage_series[coverage_series <= coveragep].index
+    high_coverage_sats = coverage_series[coverage_series > coveragep].index
+    
+    total_sat_count = len(satIDs)
+    required_low_coverage_sats = int(np.ceil(objp*total_sat_count))
+    
+    print("Desired = " + str(required_low_coverage_sats))
+    print("Have = " + str(len(low_coverage_sats)))
+    
+    # Return without change if already meets requirements
+    if len(low_coverage_sats) >= required_low_coverage_sats:
+        return ref_obs, dataset
+
+    # --------------------------------------------------------------------
+    # Downsample to obtain required coverage
+    # --------------------------------------------------------------------
+    
+    sats_to_prune = rng.choice(list(high_coverage_sats), size=required_low_coverage_sats - len(low_coverage_sats), replace=False)
+    
+    dropped_ids = []
+    
+    for sat, sat_df in grouped_obs.items():
+        if sat in sats_to_prune:
+            print("sat ID = " + str(sat))
+            # Downsample if possible
+            working_df = sat_df.copy().reset_index(drop=True)
+            current_dropped = []
+            
+            while coverages[sat] > coveragep:
+                print("Points = " + str(len(working_df)))
+                print("Coverage = " + str(coverages[sat]))
+                if len(working_df) <= 3:
+                    # Can no longer define coverage reduction, cannot reduce
+                    current_dropped = []
+                    break
+                
+                # Determine coverage impact of all potential drops
+                impacts = []
+                for idx in range(len(working_df)):
+                    trial_df = working_df.drop(index=idx)
+                    trial_cov = orbitCoverage(trial_df, orb_elems.get(sat))
+                    impact = coverages[sat] - trial_cov
+                    impacts.append((impact, idx, trial_cov))
+                    
+                # Drop the one with highest impact
+                impact, idx, new_cov = max(impacts, key=lambda x: x[0])
+                
+                current_dropped.append(working_df.loc[idx, 'id'])
+                mask = np.ones(len(working_df), dtype=bool)
+                mask[idx] = False
+                working_df = working_df[mask].reset_index(drop=True)
+                coverages[sat] = new_cov
+            
+            dropped_ids.extend(current_dropped)
+    
+    # Use set for fast membership testing
+    dropped_id_set = set(dropped_ids)
+    
+    # Mask to keep only non-dropped observations
+    mask_ref = ~ref_obs['id'].map(dropped_id_set.__contains__)
+    ref_obs = ref_obs.loc[mask_ref].reset_index(drop=True)
+    
+    # Similarly, update dataset
+    mask_dataset = ~dataset['id'].map(dropped_id_set.__contains__)
+    dataset = dataset.loc[mask_dataset]
+    
+    return ref_obs, dataset
 
 
 def increaseTrackDistance(ref_obs, dataset, ref_orbits, objp, trackp, rand=None):
@@ -99,10 +275,12 @@ def increaseTrackDistance(ref_obs, dataset, ref_orbits, objp, trackp, rand=None)
         ref_obs, dataset: Downsampled DataFrames.
     '''
     
-    # Set seed for reproducibility, if provided
+    # Set seed if specified
     if rand is not None:
         np.random.seed(rand)
-        np.random.default_rng(rand)
+        rng = np.random.default_rng(rand)
+    else:
+        rng = np.random.default_rng()
     
     mu = 3.986004418e5  # Gravitational parameter (km^3/s^2)
     
@@ -173,7 +351,7 @@ def increaseTrackDistance(ref_obs, dataset, ref_orbits, objp, trackp, rand=None)
     
     # Randomly select insufficient satellites to prune
     if num_to_prune > 0:
-        sats_to_prune = set(np.random.choice(list(insufficient_sats), size=num_to_prune, replace=False))
+        sats_to_prune = set(rng.choice(list(insufficient_sats), size=num_to_prune, replace=False))
     else:
         sats_to_prune = set()
     
@@ -187,11 +365,10 @@ def increaseTrackDistance(ref_obs, dataset, ref_orbits, objp, trackp, rand=None)
     # --------------------------------------------------------------------
     
     # Process each satellite group
-    grouped_obs = ref_obs.groupby('satNo', group_keys=False, observed=True)
-    for sat, sat_df in grouped_obs:
+    grouped_obs = {sat: df for sat, df in ref_obs.groupby('satNo', observed=True)}
+    for sat, sat_df in grouped_obs.items():
         if sat in sats_to_skip:
             continue  # Skip sats already sufficient or not selected for pruning
-    
         # Get the target gap for this satellite
         target_gap = gap_df.loc[sat, 'target_gap'] if sat in gap_df.index else np.nan
         if pd.isna(target_gap) or len(sat_df) < 2:

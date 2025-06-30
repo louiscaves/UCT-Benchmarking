@@ -7,6 +7,7 @@ Created on Fri Jun 27 11:45:50 2025
 
 import pandas as pd
 import numpy as np
+import heapq
 
 from libraries.orbitCoverage import orbitCoverage
 
@@ -144,6 +145,20 @@ def _orbElems(ref_orbits):
     
     return orbital_elements
 
+def _triangle_area(p1, p2, p3) -> float:
+    return 0.5 * abs(
+        p1['x'] * (p2['y'] - p3['y']) +
+        p2['x'] * (p3['y'] - p1['y']) +
+        p3['x'] * (p1['y'] - p2['y'])
+    )
+
+def _full_polygon_area(points) -> float:
+    return 0.5 * abs(sum(
+        points[i]['x'] * points[(i + 1) % len(points)]['y'] -
+        points[(i + 1) % len(points)]['x'] * points[i]['y']
+        for i in range(len(points))
+    ))
+
 def lowerOrbitCoverage(ref_obs, dataset, ref_orbits, objp, coveragep, rand=None):
     '''
     Reduces orbital coverage to a set percentage.
@@ -178,15 +193,17 @@ def lowerOrbitCoverage(ref_obs, dataset, ref_orbits, objp, coveragep, rand=None)
     grouped_obs = {sat: df for sat, df in ref_obs.groupby('satNo', observed=True)}
     satIDs = list(grouped_obs.keys())
     
-    # Compute initial coverage
+    # Compute initial coverage and store points
     coverages = {}
+    points = {}
     
     for sat, sat_df in grouped_obs.items():
         if len(sat_df) >= 3:
-            coverages[sat] = orbitCoverage(sat_df, orb_elems.get(sat))
+            coverages[sat], points[sat] = orbitCoverage(sat_df, orb_elems.get(sat))
         else:
-            # Cannot define coverage
+            # Cannot define coverage, 2 points is considered low coverage anyway
             coverages[sat] = 0
+            points[sat] = None
         
     # Check how many satellites currently meet the threshold
     coverage_series = pd.Series(coverages)
@@ -195,9 +212,6 @@ def lowerOrbitCoverage(ref_obs, dataset, ref_orbits, objp, coveragep, rand=None)
     
     total_sat_count = len(satIDs)
     required_low_coverage_sats = int(np.ceil(objp*total_sat_count))
-    
-    print("Desired = " + str(required_low_coverage_sats))
-    print("Have = " + str(len(low_coverage_sats)))
     
     # Return without change if already meets requirements
     if len(low_coverage_sats) >= required_low_coverage_sats:
@@ -213,35 +227,73 @@ def lowerOrbitCoverage(ref_obs, dataset, ref_orbits, objp, coveragep, rand=None)
     
     for sat, sat_df in grouped_obs.items():
         if sat in sats_to_prune:
-            print("sat ID = " + str(sat))
-            # Downsample if possible
-            working_df = sat_df.copy().reset_index(drop=True)
+            # Downsample (if possible)
+            max_area = (np.pi*orb_elems.get(sat)['Semi-Major Axis']**2)
+            n = len(points[sat]) # #of obs
+            
+            # Convert to list of dicts for fast access
+            point_list = points[sat].to_dict('records')
+            
+            # Build doubly linked list for heap computation
+            nodes = [
+                {
+                    'point': pt,
+                    'index': i,
+                    'prev': (i - 1) % n,
+                    'next': (i + 1) % n
+                }
+                for i, pt in enumerate(point_list)
+            ]
+            removed = [False] * n
+            heap = []  # Max heap of (-area, index)
+            
+            # Push area computations of triangles to heap
+            def _push(i):
+                if removed[i] or removed[nodes[i]['prev']] or removed[nodes[i]['next']]:
+                    return
+                a = nodes[nodes[i]['prev']]['point']
+                b = nodes[i]['point']
+                c = nodes[nodes[i]['next']]['point']
+                area = _triangle_area(a, b, c)
+                heapq.heappush(heap, (-area, i))
+
+            for i in range(n):
+                _push(i)
+                
+            # Iteratively remove largest area through triangles
+            remaining = n
+            total_removed = 0
+            area = _full_polygon_area(point_list)
             current_dropped = []
             
-            while coverages[sat] > coveragep:
-                print("Points = " + str(len(working_df)))
-                print("Coverage = " + str(coverages[sat]))
-                if len(working_df) <= 3:
-                    # Can no longer define coverage reduction, cannot reduce
-                    current_dropped = []
-                    break
-                
-                # Determine coverage impact of all potential drops
-                impacts = []
-                for idx in range(len(working_df)):
-                    trial_df = working_df.drop(index=idx)
-                    trial_cov = orbitCoverage(trial_df, orb_elems.get(sat))
-                    impact = coverages[sat] - trial_cov
-                    impacts.append((impact, idx, trial_cov))
-                    
-                # Drop the one with highest impact
-                impact, idx, new_cov = max(impacts, key=lambda x: x[0])
-                
-                current_dropped.append(working_df.loc[idx, 'id'])
-                mask = np.ones(len(working_df), dtype=bool)
-                mask[idx] = False
-                working_df = working_df[mask].reset_index(drop=True)
-                coverages[sat] = new_cov
+            while area > coveragep*max_area and remaining > 3:
+                # Grab largest area reduction
+                while heap:
+                    neg_area, i = heapq.heappop(heap)
+                    if not removed[i]:
+                        break
+                else:
+                    break  # No more valid removals
+
+                # Remove observation from heap set
+                area_loss = -neg_area
+                area -= area_loss
+                removed[i] = True
+                current_dropped.append(nodes[i]['point']['id'])
+                total_removed += 1
+                remaining -= 1
+
+                pi = nodes[i]['prev']
+                ni = nodes[i]['next']
+                nodes[pi]['next'] = ni
+                nodes[ni]['prev'] = pi
+
+                _push(pi)
+                _push(ni)
+
+            # Only return results if reduction was complete
+            if area > coveragep*max_area and remaining < 3:
+                current_dropped = []
             
             dropped_ids.extend(current_dropped)
     

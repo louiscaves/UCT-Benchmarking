@@ -8,7 +8,7 @@ from orekit.pyhelpers import JArray_double2D
 import orekit
 from orekit.pyhelpers import setup_orekit_curdir
 from org.orekit.utils import PVCoordinates
-from org.orekit.orbits import EquinoctialOrbit, OrbitType, PositionAngleType
+from org.orekit.orbits import EquinoctialOrbit, PositionAngleType
 from org.orekit.time import AbsoluteDate, DateComponents, TimeComponents, TimeScalesFactory
 from org.orekit.frames import FramesFactory
 from org.orekit.bodies import CelestialBodyFactory
@@ -52,11 +52,11 @@ def _datetime_to_orekit_date(dt):
 def _convert_eq_to_cartesian(row):
     try:
         if not row['isEq']:
-            return row['cov_matrix']  # Leave unchanged
+            return row['cov_matrix']  # Already Cartesian
 
-        # Extract state vector and time (convert km → m)
-        r = np.array([row['xpos'], row['ypos'], row['zpos']]) * 1e3
-        v = np.array([row['xvel'], row['yvel'], row['zvel']]) * 1e3
+        # Extract state vector and epoch
+        r = np.array([row['xpos'], row['ypos'], row['zpos']]) * 1e3  # km → m
+        v = np.array([row['xvel'], row['yvel'], row['zvel']]) * 1e3  # km/s → m/s
         epoch = _datetime_to_orekit_date(row['epoch'])
 
         r_vec = Vector3D(float(r[0]), float(r[1]), float(r[2]))
@@ -64,30 +64,51 @@ def _convert_eq_to_cartesian(row):
         pv = PVCoordinates(r_vec, v_vec)
         orbit = EquinoctialOrbit(pv, FRAME, epoch, MU_EARTH)
 
-        # Create an empty Array2DRowRealMatrix using its dimensions constructor
-        J = J = JArray_double2D(6,6)
+        # Get Jacobian of Cartesian w.r.t Equinoctial
+        J = JArray_double2D(6, 6)
+        orbit.getJacobianWrtCartesian(PositionAngleType.MEAN, J)
 
-        orbit.getJacobianWrtParameters(PositionAngleType.MEAN, J)
-        
+        # Convert to numpy
         J2 = np.zeros((6,6))
-        
+
         for i in range(6):
             temp = JArray_double.cast_(J[i])
             for j in range(6):
                 J2[i,j] = temp[j]
 
-        # cov_matrix is in km units: convert to meters
-        S = np.diag([1e3] * 6)  # km → m
-        cov_m = S @ row['cov_matrix'] @ S.T
+        # Define unit scalings
+        KM_TO_M = 1e3
+        DEG_TO_RAD = np.pi / 180
+        M_TO_KM = 1e-3
+        RAD_TO_DEG = 180 / np.pi
 
-        # Apply transformation
-        cov_cart_m = J2 @ cov_m @ J2.T
+        # Convert original covariance matrix to SI units
+        scale_eq = np.diag([
+            1,  # Af (unitless)
+            1,  # Ag (unitless)
+            DEG_TO_RAD,  # L (deg → rad)
+            1,  # N (unitless)
+            DEG_TO_RAD,  # Chi (deg → rad)
+            DEG_TO_RAD   # Psi (deg → rad)
+        ])
+        cov_eq_si = scale_eq @ row['cov_matrix'] @ scale_eq.T
 
-        # Convert back to km
-        S_inv = np.diag([1e-3] * 6)
-        cov_cart_km = S_inv @ cov_cart_m @ S_inv.T
+        # Transform covariance: Cartesian = J * Equinoctial * J.T
+        cov_cart_si = J2 @ cov_eq_si @ J2.T
 
-        return cov_cart_km
+        # Convert back to km/s/deg (cartesian)
+        scale_cart = np.diag([
+            M_TO_KM,      # x
+            M_TO_KM,      # y
+            M_TO_KM,      # z
+            M_TO_KM,      # vx
+            M_TO_KM,      # vy
+            M_TO_KM       # vz
+        ])
+        cov_cart = scale_cart @ cov_cart_si @ scale_cart.T
+
+        return cov_cart
+
     except Exception as e:
         print(f"[ERROR] Covariance conversion failed for row: {e}")
         return np.nan

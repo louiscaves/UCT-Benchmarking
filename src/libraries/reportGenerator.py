@@ -12,7 +12,7 @@ with open('../data/raw_results.json', 'r') as file:
     data = json.load(file)
     assoc = data.get("association_results")
     binary = data.get("binary_results")[0]
-    regres = data.get("regression_results")
+    states = data.get("state_results")
     fit_ref = data.get("fit_ref_results")
     fit_cand = data.get("fit_cand_results")
 
@@ -103,33 +103,33 @@ pdf.cell(col_width, row_height, str(binary["FalsePositives"]), border=1, align="
 pdf.cell(col_width, row_height, str(binary["FalseNegatives"]), border=1, align="C")
 
 
-##### REGRESSION RESULTS
+##### State RESULTS
 pdf.set_font("Times", style="B", size=6)
 pdf.set_xy(10,85)
 
 
 total_table_height = 100  # mm
-num_rows = len(regres)
+num_rows = len(states)
 row_height = total_table_height / num_rows
 
-Regr_label = ["Mahalanobis","MD P-Score",
+State_label = ["Mahalanobis","MD P-Score",
               "Pos. Error Norm", "Vel. Error Norm","Total Bias", "NEES", "NEES P-Score"]
 pdf.set_x(pdf.l_margin)
 pdf.cell(col_width/2, row_height, "Orbit", border=1, align="C")
-for label in Regr_label:
+for label in State_label:
     pdf.cell(col_width, row_height, label, border=1, align="C")    
 pdf.ln(row_height)
-number = len(regres)
+number = len(states)
 for x in range(number):
     pdf.cell(col_width/2, row_height, str(x + 1), border=1, align="C")
-    regres_current = regres[x]
-    pdf.cell(col_width, row_height, str(regres_current["Mahalanobis Distance"]), border=1, align="C")
-    pdf.cell(col_width, row_height, str(regres_current["MD P-Score"]), border=1, align="C")
-    pdf.cell(col_width, row_height, str(regres_current["Position Error Norm"]), border=1, align="C")
-    pdf.cell(col_width, row_height, str(regres_current["Velocity Error Norm"]), border=1, align="C")
-    pdf.cell(col_width, row_height, str(regres_current["Total Bias"]), border=1, align="C")
-    pdf.cell(col_width, row_height, str(regres_current["NEES"]), border=1, align="C")
-    pdf.cell(col_width, row_height, str(regres_current["NEES P-Score"]), border=1, align="C")
+    states_current = states[x]
+    pdf.cell(col_width, row_height, str(states_current["Mahalanobis Distance"]), border=1, align="C")
+    pdf.cell(col_width, row_height, str(states_current["MD P-Score"]), border=1, align="C")
+    pdf.cell(col_width, row_height, str(states_current["Position Error Norm"]), border=1, align="C")
+    pdf.cell(col_width, row_height, str(states_current["Velocity Error Norm"]), border=1, align="C")
+    pdf.cell(col_width, row_height, str(states_current["Total Bias"]), border=1, align="C")
+    pdf.cell(col_width, row_height, str(states_current["NEES"]), border=1, align="C")
+    pdf.cell(col_width, row_height, str(states_current["NEES P-Score"]), border=1, align="C")
 
 
     pdf.ln(row_height)

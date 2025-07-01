@@ -14,7 +14,7 @@ import numpy as np
 from libraries.readData import readData
 from libraries.propagator import monteCarloPropagator
 from libraries.orbitAssociation import orbitAssociation
-from libraries.regressionMetrics import regressionMetrics
+from libraries.stateMetrics import stateMetrics
 from libraries.binaryMetrics import binaryMetrics
 from libraries.fitMetrics import fitMetrics
 from libraries.evaluationReport import evaluationReport
@@ -41,7 +41,7 @@ if __name__ == "__main__":
 
     # Obtain orbit residual metrics
     print("Computing residual metrics")
-    regression_results = regressionMetrics(ref_orbits, associated_orbits, monteCarloPropagator)
+    state_results = stateMetrics(ref_orbits, associated_orbits, monteCarloPropagator)
 
     # Obtain fit metrics
     print("Computing fit metrics")
@@ -50,7 +50,7 @@ if __name__ == "__main__":
 
     # Output metrics
     print("Saving...")
-    evals = evaluationReport(association_results, binary_results, regression_results, fit_ref_results, fit_cand_results)
+    evals = evaluationReport(association_results, binary_results, state_results, fit_ref_results, fit_cand_results)
     end = time.perf_counter()
 
     # Print time elapsed

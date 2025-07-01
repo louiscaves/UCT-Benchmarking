@@ -13,6 +13,7 @@ import numpy as np
 # === Import Local Dependencies ==
 from libraries.readData import readData
 from libraries.propagator import monteCarloPropagator
+from libraries.ephermisPropagator import ephemerisPropagator
 from libraries.orbitAssociation import orbitAssociation
 from libraries.regressionMetrics import regressionMetrics
 from libraries.binaryMetrics import binaryMetrics
@@ -32,7 +33,7 @@ if __name__ == "__main__":
 
     # Perform orbit association
     print("Associating orbits")
-    associated_orbits, association_results, nonassociated_orbits = orbitAssociation(ref_orbits, uctp_output, monteCarloPropagator)
+    associated_orbits, association_results, nonassociated_orbits = orbitAssociation(ref_orbits, uctp_output, ephemerisPropagator)
     associated_orbits.to_csv("associated_orbits.csv", index=False)
 
     # Obtain binary metrics
@@ -45,8 +46,8 @@ if __name__ == "__main__":
 
     # Obtain fit metrics
     print("Computing fit metrics")
-    fit_cand_results = fitMetrics(ref_obs, uctp_output, monteCarloPropagator, False)
-    fit_ref_results = fitMetrics(ref_obs, associated_orbits, monteCarloPropagator, True)
+    fit_cand_results = fitMetrics(ref_obs, uctp_output, ephemerisPropagator, False)
+    fit_ref_results = fitMetrics(ref_obs, associated_orbits, ephemerisPropagator, True)
 
     # Output metrics
     print("Saving...")

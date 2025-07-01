@@ -6,7 +6,7 @@
 import pandas as pd
 import numpy as np
 import os
-import libraries.apiIntegration as apiI
+from libraries.generateCov import generateCov
 
 import orekit
 from orekit.pyhelpers import setup_orekit_curdir
@@ -114,7 +114,7 @@ def unitConversion(ref_orbit):
                         vel_J2000.getX(),vel_J2000.getY(),vel_J2000.getZ()])/1000, output_cov
                         
     df = ref_orbit
-    df = apiI.generateCov(df)
+    df = generateCov(df)
 
     if 'referenceFrame' in df.columns:
 

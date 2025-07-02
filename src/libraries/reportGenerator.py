@@ -13,8 +13,8 @@ with open('../data/raw_results.json', 'r') as file:
     assoc = data.get("association_results")
     binary = data.get("binary_results")[0]
     states = data.get("state_results")
-    fit_ref = data.get("fit_ref_results")
-    fit_cand = data.get("fit_cand_results")
+    residual_ref = data.get("residual_ref_results")
+    residual_cand = data.get("residual_cand_results")
 
     #print(assoc)
 
@@ -161,15 +161,15 @@ pdf.ln(15)  # ← Adds 15 units of vertical space
 
 
 
-########## FIT REFERENCE
+########## RESIDUAL REFERENCE
 # Step 1: Create and save the graph with matplotlib
 earliest = datetime(2099, 6, 23, 15, 30)
 latest = datetime(1970,1,1,00,00,00)
 fig, ax = plt.subplots()
-for j in range(len(fit_ref)):
-    fit_current = fit_ref[j]
-    x = fit_current["Epoch"]
-    y = fit_current["Residuals"]
+for j in range(len(residual_ref)):
+    residual_current = residual_ref[j]
+    x = residual_current["Epoch"]
+    y = residual_current["Residuals"]
     x_cov= []
     for i in range(len(x)):
         x_cov.append(datetime.fromisoformat(x[i]))
@@ -212,35 +212,35 @@ pdf.set_xy(10,115)
 
 
 total_table_height = 100  # mm
-num_rows = len(fit_ref)
+num_rows = len(residual_ref)
 row_height = total_table_height / num_rows
 
-fit_ref_label = ["RMSE","Mean",
+residual_ref_label = ["RMSE","Mean",
               "std"]
 pdf.set_x(pdf.l_margin)
 pdf.cell(col_width/2, row_height, "Orbit", border=1, align="C")
-for label in fit_ref_label:
+for label in residual_ref_label:
     pdf.cell(col_width, row_height, label, border=1, align="C")    
 pdf.ln(row_height)
-number = len(fit_ref)
+number = len(residual_ref)
 for x in range(number):
     pdf.cell(col_width/2, row_height, str(x + 1), border=1, align="C")
-    fit_ref_current = fit_ref[x]
-    pdf.cell(col_width, row_height, str(fit_ref_current["RMSE"]), border=1, align="C")
-    pdf.cell(col_width, row_height, str(fit_ref_current["Mean"]), border=1, align="C")
-    pdf.cell(col_width, row_height, str(fit_ref_current["std"]), border=1, align="C")
+    residual_ref_current = residual_ref[x]
+    pdf.cell(col_width, row_height, str(residual_ref_current["RMSE"]), border=1, align="C")
+    pdf.cell(col_width, row_height, str(residual_ref_current["Mean"]), border=1, align="C")
+    pdf.cell(col_width, row_height, str(residual_ref_current["std"]), border=1, align="C")
     pdf.ln(row_height)
 
 
-##################### FIT CANIDATE
+##################### RESIDUAL CANIDATE
 # Step 1: Create and save the graph with matplotlib
 earliest = datetime(2099, 6, 23, 15, 30)
 latest = datetime(1970,1,1,00,00,00)
 fig, ax_cand = plt.subplots()
-for j in range(len(fit_cand)):
-    fit_current = fit_cand[j]
-    x = fit_current["Epoch"]
-    y = fit_current["Residuals"]
+for j in range(len(residual_cand)):
+    residual_current = residual_cand[j]
+    x = residual_current["Epoch"]
+    y = residual_current["Residuals"]
     x_cov= []
     for i in range(len(x)):
         x_cov.append(datetime.fromisoformat(x[i]))
@@ -286,25 +286,25 @@ pdf.set_xy(110,115)
 
 
 total_table_height = 100  # mm
-num_rows = len(fit_cand)
+num_rows = len(residual_cand)
 row_height = total_table_height / num_rows
 
-fit_cand_label = ["RMSE","Mean",
+residual_cand_label = ["RMSE","Mean",
               "std"]
 
 pdf.set_xy(110,115)
 pdf.cell(col_width/2, row_height, "Orbit", border=1, align="C")
-for label in fit_cand_label:
+for label in residual_cand_label:
     pdf.cell(col_width, row_height, label, border=1, align="C")    
 pdf.ln(row_height)
-number = len(fit_cand)
+number = len(residual_cand)
 for x in range(number):
     pdf.set_x(110)
     pdf.cell(col_width/2, row_height, str(x + 1), border=1, align="C")
-    fit_cand_current = fit_cand[x]
-    pdf.cell(col_width, row_height, str(fit_cand_current["RMSE"]), border=1, align="C")
-    pdf.cell(col_width, row_height, str(fit_cand_current["Mean"]), border=1, align="C")
-    pdf.cell(col_width, row_height, str(fit_cand_current["std"]), border=1, align="C")
+    residual_cand_current = residual_cand[x]
+    pdf.cell(col_width, row_height, str(residual_cand_current["RMSE"]), border=1, align="C")
+    pdf.cell(col_width, row_height, str(residual_cand_current["Mean"]), border=1, align="C")
+    pdf.cell(col_width, row_height, str(residual_cand_current["std"]), border=1, align="C")
     pdf.ln(row_height)
 
 

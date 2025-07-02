@@ -213,7 +213,7 @@ def state_vector_analysis(truth, estimation):
     
 def residual_analysis(obs, est_states, propagator):
     """
-    Computes statistical scores for how well state vector estimates fit the given data.
+    Computes statistical scores for how well state vector estimates residual the given data.
     TODO: Accept non-EO obs
     
     Args:

@@ -9,10 +9,9 @@ import requests, base64, warnings, pandas as pd, re, datetime, asyncio, aiohttp,
 
 import orekit
 from orekit.pyhelpers import setup_orekit_curdir
-from org.orekit.propagation.analytical.tle import TLE, TLEPropagator
-
 vm_started = orekit.initVM()
 setup_orekit_curdir()
+from org.orekit.propagation.analytical.tle import TLE, TLEPropagator
 
 # Because HTTPS is annoying
 def _supress_warn():
@@ -140,9 +139,9 @@ def TLEToSV(line1,line2):
     date = tle.getDate()
     
     # Obtain and parse state vector
-    pv_coords = propagator.getPVCoordinates(date, propagator.getFrame())
-    position = pv_coords.getPosition().toArray() / 1000.0  # m to km
-    velocity = pv_coords.getVelocity().toArray() / 1000.0  # m/s to km/s
+    pv_coords = propagator.getPVCoordinates(date)
+    position = np.array(pv_coords.getPosition().toArray()) / 1000.0  # m to km
+    velocity = np.array(pv_coords.getVelocity().toArray()) / 1000.0  # m/s to km/s
     return np.hstack((position, velocity))
     
 def parseTLE(line1, line2):
@@ -530,7 +529,7 @@ def async_UDL_batch_query(token, service, params_list, dt=0.1, count=False, hist
             _batch_UDL_query(token,service,params_list,dt,count,history)
         )
 
-def generate_dataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_datapoints=0,endTime='now',elsetMode=False):
+def generate_dataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_datapoints=0,endTime='now',elset_mode=False):
     """
     Generates a benchmark  dataset given satellites and various parameters.
     
@@ -543,7 +542,7 @@ def generate_dataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_
         dt (float): Rate limit for UDL calls in sec. Please check EULA or contact Bluestack before making this very small. Defaults to 0.1.
         max_datapoints (int): If > 0, limit of obs data return per satellite, returning newest obs. Defaults to 0 (disabled), max 10000.
         endTime (datetime.datetime): Sets the end time of the data timespan. Defaults to 'now' which sets end to current time.
-        elsetMode (bool): If True, returns elsets on orbitTruthData. Else, returns state vectors. Defaults to False.
+        elset_mode (bool): If True, returns elsets on orbitTruthData. Else, returns state vectors. Defaults to False.
         
     Returns:
         Pandas DataFrame: A dataset of "uct" observations.
@@ -596,7 +595,7 @@ def generate_dataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_
     obs_elapsed_time = time.perf_counter() - start_time
     
     # If elset mode is enabled, get TLEs for each satellite
-    if elsetMode:
+    if elset_mode:
         # Use "current" call if allowed, else grab individuals
         if endTime == 'now':
             orbitTruthData = UDL_query(UDL_token, "elset/current", {

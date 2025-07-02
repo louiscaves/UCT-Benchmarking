@@ -32,7 +32,7 @@ def _compute_cost_column_TLE(j, truth_line1, truth_line2, t_epoch, est_epochs, e
         print(f"[ERROR] Propagation failed for truth index {j}: {e}")
         return j, np.full(est_states.shape[0], np.inf)
 
-def orbitAssociation(truth, est, propagator, TLE_mode=False):
+def orbitAssociation(truth, est, propagator, elset_mode=False):
     """
     Associates a list of candidate state vectors with a list of reference ones via linear sum assignment.
     This is globally optimized, so the lowest possible error assignments are performed for all candidates.
@@ -45,7 +45,7 @@ def orbitAssociation(truth, est, propagator, TLE_mode=False):
             SV Outputs: Lists of 6D state, 6x6 cov matrix
             TLE Inputs: TLE line 1, TLE line 2, list of final times
             TLE Outputs: Lists of TLE line 1, TLE line 2, 6D state
-        TLE_mode (bool): If True, takes in TLE inputs. Defautls to False/state vector mode.
+        elset_mode (bool): If True, takes in TLE inputs. Defautls to False/state vector mode.
 
     Returns:
         associated_orbits (Pandas DataFrame): The associated orbits from "est" with a correctly filled "satNo" field 
@@ -65,13 +65,13 @@ def orbitAssociation(truth, est, propagator, TLE_mode=False):
     # Initialize results dictionary
     results = {"Expected State Count": n_truth}
 
-    if TLE_mode:
+    if elset_mode:
         # Generate arrays of truth and est TLE lines
-        est_line1 = est['line1'].values.to_list()
-        est_line2 = est['line2'].values.to_list()
+        est_line1 = est['line1'].tolist() 
+        est_line2 = est['line2'].tolist() 
         
-        truth_line1 = truth['line1'].values.to_list()
-        truth_line2 = truth['line2'].values.to_list()
+        truth_line1 = truth['line1'].tolist() 
+        truth_line2 = truth['line2'].tolist() 
         
         # Parse TLEs and obtain epochs (+ satNo)
         est_parsed = est['elset']

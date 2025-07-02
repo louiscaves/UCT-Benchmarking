@@ -15,7 +15,6 @@ import subprocess
 # === Import Local Dependencies ==
 from libraries.readData import readData
 from libraries.propagator import monteCarloPropagator, ephemerisPropagator,TLEpropagator
-#from libraries.ephermisPropagator import ephemerisPropagator
 from libraries.orbitAssociation import orbitAssociation
 from libraries.stateMetrics import stateMetrics
 from libraries.binaryMetrics import binaryMetrics

@@ -66,7 +66,7 @@ def orbitAssociation(truth, est, propagator, TLE_mode=False):
     results = {"Expected State Count": n_truth}
 
     if TLE_mode:
-        # Generate arrays of ref and cand TLE lines
+        # Generate arrays of truth and est TLE lines
         est_line1 = est['line1'].values.to_list()
         est_line2 = est['line2'].values.to_list()
         

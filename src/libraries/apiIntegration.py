@@ -7,6 +7,13 @@ Created on Fri Jun  6 08:51:11 2025
 
 import requests, base64, warnings, pandas as pd, re, datetime, asyncio, aiohttp, time, numpy as np
 
+import orekit
+from orekit.pyhelpers import setup_orekit_curdir
+from org.orekit.propagation.analytical.tle import TLE, TLEPropagator
+
+vm_started = orekit.initVM()
+setup_orekit_curdir()
+
 # Because HTTPS is annoying
 def _supress_warn():
     warnings.filterwarnings('ignore', message='Unverified HTTPS request')
@@ -110,7 +117,35 @@ def UDL_query(token, service, params, count=False, history=False):
     else:
         return resp.json()
     
-def parse_TLE(line1, line2):
+def TLEToSV(line1,line2):
+    '''
+    Uses Orekit to obtain a state vector for a given TLE.
+    
+    Args:
+        line1 (string): TLE line 1.
+        line2 (string): TLE line 2.
+    
+    Returns:
+        Numpy Array: (6,) Numpy array containing the corresponding state vector in km and km/s.
+    
+    Raises:
+        TypeError: If inputs are not strings.
+    '''
+    if not all(isinstance(var, str) for var in [line1, line2]):
+        raise TypeError(f"TLE lines must be strings, got types {type(line1).__name__} and {type(line2).__name__} instead.")
+
+    # Set up Orekit TLE
+    tle = TLE(line1, line2)
+    propagator = TLEPropagator.selectExtrapolator(tle)
+    date = tle.getDate()
+    
+    # Obtain and parse state vector
+    pv_coords = propagator.getPVCoordinates(date, propagator.getFrame())
+    position = pv_coords.getPosition().toArray() / 1000.0  # m to km
+    velocity = pv_coords.getVelocity().toArray() / 1000.0  # m/s to km/s
+    return np.hstack((position, velocity))
+    
+def parseTLE(line1, line2):
     """
     Parses a TLE given in standard UDL form.
 
@@ -126,7 +161,7 @@ def parse_TLE(line1, line2):
             'BC': float
             'n_ddot': float
             'B_star': float
-            'ephemeris_type': int,
+            'ephemeris_type': int
             'elset_num': int
             'inclination': float
             'RAAN': float
@@ -135,6 +170,8 @@ def parse_TLE(line1, line2):
             'mean_anomaly': float
             'mean_motion': float
             'rev_num': int
+            'line1': string
+            'line2': string
 
     Raises:
         TypeError: If inputs are not strings.
@@ -161,7 +198,9 @@ def parse_TLE(line1, line2):
         'perigee': float(lines[14]),
         'mean_anomaly': float(lines[15]),
         'mean_motion': float(lines[16][0:11]),
-        'rev_num': int(lines[16][11:-1])
+        'rev_num': int(lines[16][11:-1]),
+        'line1': line1,
+        'line2': line2
         }
 
     year = int(lines[3][0:2])
@@ -481,7 +520,7 @@ def async_UDL_batch_query(token, service, params_list, dt=0.1, count=False, hist
         ClientResponseError: If a query fails.
     """
     try:
-        loop = asyncio.get_running_loop()
+         asyncio.get_running_loop()
     except RuntimeError:
         return asyncio.run(_batch_UDL_query(token,service,params_list,dt,count,history))
     else:
@@ -574,7 +613,7 @@ def generate_dataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_
             } for ID in satIDs]
             orbitTruthData = async_UDL_batch_query(UDL_token, "elset", params_list, dt)
         # Parse TLEs into usable orbital elements
-        orbitTruthData["elset"] = orbitTruthData.apply(lambda row: parse_TLE(row['line1'], row['line2']), axis=1)
+        orbitTruthData["elset"] = orbitTruthData.apply(lambda row: parseTLE(row['line1'], row['line2']), axis=1)
     else:
         # If not using TLEs, required to do batch call (no access to statevector/current)
         params_list = [{

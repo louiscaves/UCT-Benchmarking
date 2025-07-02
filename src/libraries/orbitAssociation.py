@@ -24,13 +24,13 @@ def _compute_cost_column(j, truth_state, truth_cov, t_epoch, satPars, est_epochs
     
 def _compute_cost_column_TLE(j, truth_line1, truth_line2, t_epoch, est_epochs, est_states, propagator):
     try:
-        prop_line1, prop_line2, propagated_states = np.array(propagator(truth_line1, truth_line2, est_epochs))
-        deltas = est_states - propagated_states
+        prop_line1, prop_line2, propagated_states = propagator(truth_line1, truth_line2, est_epochs)
+        deltas = np.vstack(est_states) - np.vstack(propagated_states)
         errors = np.linalg.norm(deltas, axis=1)
         return j, errors
     except Exception as e:
         print(f"[ERROR] Propagation failed for truth index {j}: {e}")
-        return j, np.full(est_states.shape[0], np.inf)
+        return j, np.full(len(est_states), np.inf)
 
 def orbitAssociation(truth, est, propagator, elset_mode=False):
     """
@@ -81,13 +81,13 @@ def orbitAssociation(truth, est, propagator, elset_mode=False):
         truth_satnos = [d['NORAD_ID'] for d in truth_parsed]
         
         # Sort est by chronological order
-        est_combined = list(zip(est_epochs, est_line1, est_line2))
-        est_combined_chronological = sorted(est_combined, key=lambda x: x[0])
+        sorted_indices = sorted(range(len(est_epochs)), key=lambda i: est_epochs[i])
         
-        est_epochs_sorted, est_line1_sorted, est_line2_sorted = zip(*est_combined_chronological)
-        est_epochs = list(est_epochs_sorted)
-        est_line1 = list(est_line1_sorted)
-        est_line2 = list(est_line2_sorted)
+        # Apply that order to est and the lists
+        est = est.iloc[sorted_indices].reset_index(drop=True)
+        est_line1 = [est_line1[i] for i in sorted_indices]
+        est_line2 = [est_line2[i] for i in sorted_indices]
+        est_epochs = [est_epochs[i] for i in sorted_indices]
         
         # Generate state vectors of est TLEs (needed for cost)
         est_states = [TLEToSV(l1,l2) for l1, l2 in zip(est_line1, est_line2)]

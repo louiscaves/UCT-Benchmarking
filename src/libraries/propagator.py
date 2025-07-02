@@ -368,6 +368,7 @@ def TLEpropagator(TLEline1, TLEline2, finalEpoch):
     finalTLEline2: list of str, second line of propagated TLE
     finalStateList: list of 6x1 numpy array, state vector at each epoch in finalEpoch
     '''
+    import numpy as np
     import orekit
     orekit.initVM()
 
@@ -380,14 +381,17 @@ def TLEpropagator(TLEline1, TLEline2, finalEpoch):
     from org.orekit.propagation.analytical.tle.generation import FixedPointTleGenerationAlgorithm
 
     utc = TimeScalesFactory.getUTC()
-
-    # Split obs list at the state epoch into backward and forward propagation lists
-    t_obs_before = [datetime2AbsDate(t_ob,utc) for t_ob in finalEpoch if t_ob < initialEpoch]
-    t_obs_after = [datetime2AbsDate(t_ob,utc) for t_ob in finalEpoch if t_ob >= initialEpoch]
-
+    
     # Initialize
     tle = TLE(TLEline1, TLEline2)
-    epoch = tle.getDate()
+    initialEpoch = tle.getDate()
+    
+    # Convert obs list
+    t_obs = [datetime2AbsDate(o,utc) for o in finalEpoch]
+
+    # Split obs list at the state epoch into backward and forward propagation lists
+    t_obs_before = [o for o in t_obs if o.compareTo(initialEpoch) < 0]
+    t_obs_after = [o for o in t_obs if o.compareTo(initialEpoch) >= 0]
 
     propagator = TLEPropagator.selectExtrapolator(tle)
     ephemGen = propagator.getEphemerisGenerator()

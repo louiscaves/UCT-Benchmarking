@@ -8,19 +8,21 @@
 import time
 import pandas as pd
 import os
+import sys
 import numpy as np
 import subprocess
 
 # === Import Local Dependencies ==
 from libraries.readData import readData
-from libraries.propagator import monteCarloPropagator
-from libraries.ephermisPropagator import ephemerisPropagator
+from libraries.propagator import monteCarloPropagator, ephemerisPropagator,TLEpropagator
+#from libraries.ephermisPropagator import ephemerisPropagator
 from libraries.orbitAssociation import orbitAssociation
 from libraries.stateMetrics import stateMetrics
 from libraries.binaryMetrics import binaryMetrics
 from libraries.residualMetrics import residualMetrics
 from libraries.evaluationReport import evaluationReport
-import libraries.reportGenerator
+#import libraries.reportGenerator
+
 
 # === Main Execution Block ===
 if __name__ == "__main__":
@@ -36,7 +38,7 @@ if __name__ == "__main__":
     # Perform orbit association
     print("Associating orbits")
     associated_orbits, association_results, nonassociated_orbits = orbitAssociation(ref_orbits, uctp_output, ephemerisPropagator)
-    associated_orbits.to_csv("associated_orbits.csv", index=False)
+    #associated_orbits.to_csv("associated_orbits.csv", index=False)
 
     # Obtain binary metrics
     print("Computing binary metrics")
@@ -57,7 +59,7 @@ if __name__ == "__main__":
 
     # Output Report PDF
     print("Outputting to PDF")
-    subprocess.run(["python", "reportGenerator.py"])
+    subprocess.run([sys.executable, "libraries/reportGenerator.py"])
 
     end = time.perf_counter()
     # Print time elapsed

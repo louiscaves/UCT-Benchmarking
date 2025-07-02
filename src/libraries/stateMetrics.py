@@ -15,7 +15,7 @@ def _propagate_single(args):
     """Helper function to allow multiprocessing of state propagation"""
     
     state, cov, t_start, t_end, satPars, propagator = args
-    return propagator(state, cov, t_start, t_end, 10, satPars)
+    return propagator(state, cov, t_start, t_end, 100, satPars)
 
 def _propRef(ref_orbits, cand_orbits, propagator):
     '''

@@ -182,25 +182,30 @@ def parseTLE(line1, line2):
     TLE = line1 + " " + line2
     lines = TLE.split()
 
-    elset = {
-        'NORAD_ID': int(lines[1][0:-1]),
-        'classification': lines[1][-1],
-        'COSPAR_ID': lines[2],
-        'BC': float(re.sub(r'([+-]\d+)([+-]\d+)', r'\1e\2', lines[5])),
-        'n_ddot': float(re.sub(r'([+-]\d+)([+-]\d+)', r'\1e\2', lines[5])),
-        'B_star': float(re.sub(r'([+-]\d+)([+-]\d+)', r'\1e\2', lines[6])),
-        'ephemeris_type': int(lines[7]),
-        'elset_num': int(lines[8][0:-1]),
-        'inclination': float(lines[11]),
-        'RAAN': float(lines[12]),
-        'eccentricity': float(lines[13])/(10**7),
-        'perigee': float(lines[14]),
-        'mean_anomaly': float(lines[15]),
-        'mean_motion': float(lines[16][0:11]),
-        'rev_num': int(lines[16][11:-1]),
-        'line1': line1,
-        'line2': line2
-        }
+    if len(lines) > 17:
+        lines = lines[:16] + [''.join(lines[16:]).replace(' ', '0')]
+    try:
+        elset = {
+            'NORAD_ID': int(lines[1][0:-1]),
+            'classification': lines[1][-1],
+            'COSPAR_ID': lines[2],
+            'BC': float(re.sub(r'^([+-]?)(\d{5})([+-]\d)$', r'\g<1>0.\g<2>e\g<3>', lines[4])),
+            'n_ddot': float(re.sub(r'^([+-]?)(\d{5})([+-]\d)$', r'\g<1>0.\g<2>e\g<3>', lines[5])) if lines[5] != '00000-0' else 0.0,
+            'B_star': float(re.sub(r'^([+-]?)(\d{5})([+-]\d)$', r'\g<1>0.\g<2>e\g<3>', lines[6])) if lines[6] != '00000-0' else 0.0,
+            'ephemeris_type': int(lines[7]),
+            'elset_num': int(lines[8][0:-1]),
+            'inclination': float(lines[11]),
+            'RAAN': float(lines[12]),
+            'eccentricity': float(lines[13])/(10**7),
+            'perigee': float(lines[14]),
+            'mean_anomaly': float(lines[15]),
+            'mean_motion': float(lines[16][0:11]),
+            'rev_num': int(lines[16][11:-1]),
+            'line1': line1,
+            'line2': line2
+            }
+    except ValueError:
+        print("Death")
 
     year = int(lines[3][0:2])
     if year > 56:

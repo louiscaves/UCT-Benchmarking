@@ -9,16 +9,18 @@ import time
 import pandas as pd
 import os
 import numpy as np
+import subprocess
 
 # === Import Local Dependencies ==
 from libraries.readData import readData
 from libraries.propagator import monteCarloPropagator
 from libraries.ephermisPropagator import ephemerisPropagator
 from libraries.orbitAssociation import orbitAssociation
-from libraries.regressionMetrics import regressionMetrics
+from libraries.stateMetrics import stateMetrics
 from libraries.binaryMetrics import binaryMetrics
-from libraries.fitMetrics import fitMetrics
+from libraries.residualMetrics import residualMetrics
 from libraries.evaluationReport import evaluationReport
+import libraries.reportGenerator
 
 # === Main Execution Block ===
 if __name__ == "__main__":
@@ -40,19 +42,23 @@ if __name__ == "__main__":
     print("Computing binary metrics")
     binary_results = binaryMetrics(ref_obs,associated_orbits)
 
-    # Obtain orbit residual metrics
-    print("Computing residual metrics")
-    regression_results = regressionMetrics(ref_orbits, associated_orbits, monteCarloPropagator)
+    # Obtain orbit state metrics
+    print("Computing state metrics")
+    state_results = stateMetrics(ref_orbits, associated_orbits, monteCarloPropagator)
 
-    # Obtain fit metrics
-    print("Computing fit metrics")
-    fit_cand_results = fitMetrics(ref_obs, uctp_output, ephemerisPropagator, False)
-    fit_ref_results = fitMetrics(ref_obs, associated_orbits, ephemerisPropagator, True)
+    # Obtain residual metrics
+    print("Computing residual metrics")
+    residual_cand_results = residualMetrics(ref_obs, uctp_output, ephemerisPropagator, False)
+    residual_ref_results = residualMetrics(ref_obs, associated_orbits, ephemerisPropagator, True)
 
     # Output metrics
     print("Saving...")
-    evals = evaluationReport(association_results, binary_results, regression_results, fit_ref_results, fit_cand_results)
-    end = time.perf_counter()
+    evals = evaluationReport(association_results, binary_results, state_results, residual_ref_results, residual_cand_results)
 
+    # Output Report PDF
+    print("Outputting to PDF")
+    subprocess.run(["python", "reportGenerator.py"])
+
+    end = time.perf_counter()
     # Print time elapsed
     print(f"Elapsed time: {(end - start) / 60:.2f} minutes")

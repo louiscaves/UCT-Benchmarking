@@ -144,7 +144,7 @@ def _safe_inverse_psd(cov, tol=1e-10):
 def _is_psd(matrix):
     return np.all(np.linalg.eigvalsh(matrix) >= -1e-10)
 
-def regressionMetrics(ref, candidate, propagator):
+def stateMetrics(ref, candidate, propagator):
     """
     Computes various useful statistical scores for state vector residuals.
     

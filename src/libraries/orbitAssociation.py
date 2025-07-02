@@ -10,7 +10,7 @@ import numpy as np
 import time
 from scipy.optimize import linear_sum_assignment
 from concurrent.futures import ProcessPoolExecutor, as_completed
-from libraries.apiIntegration import TLEToSV
+from libraries.apiIntegration import TLEToSV, parseTLE
 
 def _compute_cost_column(j, truth_state, truth_cov, t_epoch, satPars, est_epochs, est_states, propagator):
     try:
@@ -134,6 +134,16 @@ def orbitAssociation(truth, est, propagator, TLE_mode=False):
                 e_row['satNo'] = truth_satnos[j]
                 e_row['error'] = cost_matrix[i, j]
                 e_row['uct'] = False
+                norad_id = truth_line1[j][2:7]
+                cospar_id = truth_line1[j][9:17]
+                e_row['line1'] = (
+                    e_row['line1'][:2] +            # "1 "
+                    norad_id +                  # New NORAD
+                    e_row['line1'][7:9] +           # Classification + space
+                    cospar_id +                 # New COSPAR ID
+                    e_row['line1'][17:]             # Remainder of line unchanged
+                )
+                e_row["elset"] = parseTLE(e_row['line1'], e_row['line2'])
                 associated_orbits.append(e_row)
             else:
                 # No associated reference orbit

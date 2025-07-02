@@ -24,6 +24,7 @@ def _compute_cost_column(j, truth_state, truth_cov, t_epoch, satPars, est_epochs
     
 def _compute_cost_column_TLE(j, truth_line1, truth_line2, t_epoch, est_epochs, est_states, propagator):
     try:
+        # TODO: Why do you return a nan sometimes
         prop_line1, prop_line2, propagated_states = propagator(truth_line1, truth_line2, est_epochs)
         deltas = np.vstack(est_states) - np.vstack(propagated_states)
         errors = np.linalg.norm(deltas, axis=1)
@@ -96,6 +97,7 @@ def orbitAssociation(truth, est, propagator, elset_mode=False):
         cost_matrix = np.zeros((n_est, n_truth))
         
         # Parallel propagate and compute cost
+        '''
         with ProcessPoolExecutor() as executor:
             futures = [
                 executor.submit(
@@ -113,6 +115,8 @@ def orbitAssociation(truth, est, propagator, elset_mode=False):
             for future in as_completed(futures):
                 j, errors = future.result()
                 cost_matrix[:, j] = errors
+            '''
+        _compute_cost_column_TLE(2,truth_line1[2],truth_line2[2],truth_epochs[2],est_epochs,est_states,propagator)
             
         # Solve assignment problem using the Hungarian algorithm
         row_ind, col_ind = linear_sum_assignment(cost_matrix)

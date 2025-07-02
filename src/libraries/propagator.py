@@ -1,3 +1,4 @@
+def  monteCarloPropagator(stateVector,covariance,initialEpoch,finalEpoch,N=0,satelliteParameters = [1000,13.873,0,0]):
 # Function to propagate state vector and covariance using Monte Carlo Simulation with a specified number of sample points
 ## Inputs:
 # stateVector: 6x1 numpy array [x,y,z,vx,vy,vz] in J2000 ECI Frame
@@ -5,7 +6,7 @@
 # initialEpoch: datetime object giving epoch of state vector and covariance
 # finalEpoch: datetime object giving epoch to propagate state vector to
 # N: number of sample points for Monte Carlo simulation (default=0), no covariance output for N=0
-# satelliteParameters: list of [satellite mass,crossSectionalArea,dragCoefficient,solarCoefficient]
+# satelliteParameters: list of [satellite mass,crossSectionalArea]
 # 
 ## Outputs
 # finalStateVector: 6x1 numpy array, state vector at final epoch
@@ -15,14 +16,13 @@
 # numpy
 # datetime
 # orekit - function will initialize orekit VM and load current parameters
-
-def  monteCarloPropagator(stateVector,covariance,initialEpoch,finalEpoch,N=0,satelliteParameters = [1000,13.873,0.0,0.0345417]):
-        
     import numpy as np
     from datetime import datetime
 
     #unpack parameters list
-    satelliteMass, crossSectionalArea, dragCoefficient, solarCoefficient = satelliteParameters
+    satelliteMass, crossSectionalArea, dragCoefficient, solarCoefficient= satelliteParameters
+    dragCoefficient = 2.1 # Default drag coefficient for boxwing satellite
+    solarCoefficient = 1.5 # Default solar radiation pressure coefficient for boxwing
     if satelliteMass == 0 or crossSectionalArea == 0:
         satelliteMass = 1000.0
         crossSectionalArea = 10.0
@@ -191,12 +191,278 @@ def  monteCarloPropagator(stateVector,covariance,initialEpoch,finalEpoch,N=0,sat
         return finalStateVector, finalCovariance
     else:
         return finalStateVector
+    
+
+
+def  ephemerisPropagator(stateVector,initialEpoch,finalEpoch,satelliteParameters = [1000,13.873,0,0]):
+# Function to propagate state vector to multiple epochs using Orekit Ephemeris Propagator
+## Inputs:
+# stateVector: 6x1 numpy array [x,y,z,vx,vy,vz] in J2000 ECI Frame
+# initialEpoch: datetime object giving epoch of state vector and covariance
+# finalEpoch: list of datetime object giving epoch to propagate state vector to
+# satelliteParameters: list of [satellite mass,crossSectionalArea,dragCoefficient,solarCoefficient]
+# 
+## Outputs
+# StateList: list of state vectors at each epoch in finalEpoch, each state vector is a 6x1 numpy array
+#
+## Dependencies
+# numpy
+# datetime
+# orekit - function will initialize orekit VM and load current parameters        
+    import numpy as np
+    from datetime import datetime
+
+    #unpack parameters list
+    satelliteMass, crossSectionalArea, dragCoefficient, solarCoefficient= satelliteParameters
+    dragCoefficient = 2.1 # Default drag coefficient for boxwing satellite
+    solarCoefficient = 1.5 # Default solar radiation pressure coefficient for boxwing
+    if satelliteMass == 0 or crossSectionalArea == 0:
+        satelliteMass = 1000.0
+        crossSectionalArea = 10.0
+        dragCoefficient = 0.0
+        solarCoefficient = 0.0
+    # Typecast inputs to floats
+    satelliteMass = float(satelliteMass)
+    crossSectionalArea = float(crossSectionalArea)
+    dragCoefficient = float(dragCoefficient)
+    solarCoefficient = float(solarCoefficient)
+    # Convert km to meters if necessary (if radius < 100,000)
+    convertFlag = False
+    if np.linalg.norm(stateVector[0:3]) < 100000:
+        stateVector = stateVector * 1000
+        convertFlag = True
+
+    # Set up orekit enviornment, import orekit classes
+    import orekit
+    from orekit.pyhelpers import setup_orekit_curdir
+
+    orekit.initVM()
+    setup_orekit_curdir()
+
+    # orekit class imports
+    from org.orekit.frames import FramesFactory
+    from org.orekit.orbits import CartesianOrbit
+    from org.orekit.time import AbsoluteDate, TimeScalesFactory
+    from org.orekit.utils import Constants, PVCoordinates
+    from org.orekit.propagation import SpacecraftState
+    from org.orekit.propagation.numerical import NumericalPropagator
+    from org.orekit.forces.gravity import HolmesFeatherstoneAttractionModel
+    from org.orekit.forces.gravity.potential import GravityFieldFactory
+    from org.hipparchus.geometry.euclidean.threed import Vector3D
+    from org.hipparchus.ode.nonstiff import DormandPrince853Integrator
+    from orekit import JArray_double
+    from org.orekit.orbits import OrbitType
+    from org.orekit.utils import IERSConventions
+    from org.orekit.forces.gravity import ThirdBodyAttraction
+    from org.orekit.bodies import CelestialBodyFactory
+    from org.orekit.forces.radiation import SolarRadiationPressure, IsotropicRadiationSingleCoefficient
+    from org.orekit.bodies import OneAxisEllipsoid
+    from org.orekit.models.earth.atmosphere.data import CssiSpaceWeatherData
+    from org.orekit.models.earth.atmosphere import NRLMSISE00
+    from org.orekit.forces.drag import IsotropicDrag
+    from org.orekit.forces.drag import DragForce
+   
+    utc = TimeScalesFactory.getUTC()
+
+    # Split obs list at the state epoch into backward and forward propagation lists
+    t_obs_before = [datetime2AbsDate(t_ob,utc) for t_ob in finalEpoch if t_ob < initialEpoch]
+    t_obs_after = [datetime2AbsDate(t_ob,utc) for t_ob in finalEpoch if t_ob >= initialEpoch]
+  
+    initialAbsDate = datetime2AbsDate(initialEpoch,utc)
+
+    # define constant(s) and reference frame from orekit
+    mu = Constants.WGS84_EARTH_MU
+    inertial_frame = FramesFactory.getEME2000() # Or GCRF, J2000, etc.
+
+    #Rotating Reference Earth
+    # Preferred: ITRF for WGS84 ellipsoid
+    itrf = FramesFactory.getITRF(IERSConventions.IERS_2010, True)
+
+    earth = OneAxisEllipsoid(Constants.WGS84_EARTH_EQUATORIAL_RADIUS,
+                         Constants.WGS84_EARTH_FLATTENING,
+                         itrf)
+
+    # Set up numerical integrator (tolerances can be changed to arguments if needed)
+    minStep = 0.0001
+    maxStep = 1000.0
+
+    # Create Vector3D objects for position and velocity
+    initial_position = Vector3D(float(stateVector[0]), float(stateVector[1]), float(stateVector[2]))
+    initial_velocity = Vector3D(float(stateVector[3]), float(stateVector[4]), float(stateVector[5]))
+    initial_pv = PVCoordinates(initial_position, initial_velocity)
+    initial_orbit = CartesianOrbit(initial_pv, inertial_frame, initialAbsDate, mu)
+    initial_state = SpacecraftState(initial_orbit,float(satelliteMass))
+
+    # Set tolerances and define integrator type  
+    integrator = DormandPrince853Integrator(minStep, maxStep, 10e-14, 10e-12)
+ 
+    propagator_num = NumericalPropagator(integrator)
+    propagator_num.setOrbitType(OrbitType.CARTESIAN)
+
+    # Define Force Model
+    # Earth gravity + harmonics
+    gravityProvider = GravityFieldFactory.getNormalizedProvider(120, 120)
+    propagator_num.addForceModel(HolmesFeatherstoneAttractionModel(FramesFactory.getITRF(IERSConventions.IERS_2010, True), gravityProvider))
+    # Add third-body perturbations
+    sun = CelestialBodyFactory.getSun()
+    moon = CelestialBodyFactory.getMoon()
+    propagator_num.addForceModel(ThirdBodyAttraction(sun))
+    propagator_num.addForceModel(ThirdBodyAttraction(moon))
+    # Atmospheric Drag
+    cswl = CssiSpaceWeatherData("SpaceWeather-All-v1.2.txt")
+    atmosphere = NRLMSISE00(cswl, sun, earth)
+    isotropic_drag = IsotropicDrag(crossSectionalArea, dragCoefficient)
+    drag_force = DragForce(atmosphere, isotropic_drag)
+    propagator_num.addForceModel(drag_force)
+    # Solar Radiation Pressure
+    srp = SolarRadiationPressure(
+        CelestialBodyFactory.getSun(),
+        earth,
+        IsotropicRadiationSingleCoefficient(crossSectionalArea, solarCoefficient)
+    )
+    propagator_num.addForceModel(srp)
+
+    ephemerisGenerator = propagator_num.getEphemerisGenerator()
+
+    t_before_state_list=[]
+    t_after_state_list=[]
+    # Propagate forward state vector
+    if t_obs_after:
+        finalAbsDate = t_obs_after[-1]
+        propagator_num.setInitialState(initial_state)
+        finalMeanState = propagator_num.propagate(finalAbsDate)
+        ephemeris = ephemerisGenerator.getGeneratedEphemeris()
+        for t in t_obs_after:
+            state = ephemeris.propagate(t)
+            pv = state.getPVCoordinates()
+            stateVector = np.concatenate((np.array(pv.getPosition().toArray()), np.array(pv.getVelocity().toArray())))
+            if convertFlag:
+                stateVector = 1e-3 * stateVector
+            t_after_state_list.append(stateVector)
+    if t_obs_before:
+        finalAbsDate = t_obs_before[0]
+        propagator_num.setInitialState(initial_state)
+        finalMeanState = propagator_num.propagate(finalAbsDate)
+        ephemeris = ephemerisGenerator.getGeneratedEphemeris()
+        for t in t_obs_before:
+            state = ephemeris.propagate(t)
+            pv = state.getPVCoordinates()
+            stateVector = np.concatenate((np.array(pv.getPosition().toArray()), np.array(pv.getVelocity().toArray())))
+            if convertFlag:
+                stateVector = 1e-3 * stateVector
+            t_before_state_list.append(stateVector)
+            
+    return t_before_state_list + t_after_state_list
+
+def TLEpropagator(TLEline1, TLEline2, finalEpoch):
+    '''
+    Funciton to propagate a TLE using Orekit's SGP4 propagator.
+
+    inputs:
+    TLEline1: str, first line of TLE
+    TLEline2: str, second line of TLE
+    finalEpoch: list of datetime object, epoch to propagate to in chrono order
+    
+    outputs:
+    finalTLEline1: list of str, first line of propagated TLE
+    finalTLEline2: list of str, second line of propagated TLE
+    finalStateList: list of 6x1 numpy array, state vector at each epoch in finalEpoch
+    '''
+    import orekit
+    orekit.initVM()
+
+    from orekit.pyhelpers import setup_orekit_curdir
+    setup_orekit_curdir()
+
+    from org.orekit.frames import FramesFactory
+    from org.orekit.time import TimeScalesFactory
+    from org.orekit.propagation.analytical.tle import TLE, TLEPropagator
+    from org.orekit.propagation.analytical.tle.generation import FixedPointTleGenerationAlgorithm
+
+    utc = TimeScalesFactory.getUTC()
+
+    # Split obs list at the state epoch into backward and forward propagation lists
+    t_obs_before = [datetime2AbsDate(t_ob,utc) for t_ob in finalEpoch if t_ob < initialEpoch]
+    t_obs_after = [datetime2AbsDate(t_ob,utc) for t_ob in finalEpoch if t_ob >= initialEpoch]
+
+    # Initialize
+    tle = TLE(TLEline1, TLEline2)
+    epoch = tle.getDate()
+
+    propagator = TLEPropagator.selectExtrapolator(tle)
+    ephemGen = propagator.getEphemerisGenerator()
+    fixedPoint = FixedPointTleGenerationAlgorithm() # convert propagated state to TLE
+
+
+    t_before_line1=[]
+    t_before_line2=[]
+    t_before_state_list=[]
+    t_after_line1=[]
+    t_after_line2=[]
+    t_after_state_list=[]
+
+    # Propagate forward state vector
+    if t_obs_after:
+        finalAbsDate = t_obs_after[-1]
+        finalState = propagator.propagate(finalAbsDate)
+        ephemeris = ephemGen.getGeneratedEphemeris()
+        for t in t_obs_after:
+            state = ephemeris.propagate(t)
+            finalTLE = TLE.stateToTLE(state,tle,fixedPoint)
+            pv = state.getPVCoordinates()
+            stateVector = 1e-3 * np.concatenate((np.array(pv.getPosition().toArray()), np.array(pv.getVelocity().toArray())))
+            t_after_line1.append(finalTLE.getLine1())
+            t_after_line2.append(finalTLE.getLine2())
+            t_after_state_list.append(stateVector)
+    if t_obs_before:
+        finalAbsDate = t_obs_before[0]
+        finalState = propagator.propagate(finalAbsDate)
+        ephemeris = ephemGen.getGeneratedEphemeris()
+        for t in t_obs_before:
+            state = ephemeris.propagate(t)
+            finalTLE = TLE.stateToTLE(state,tle,fixedPoint)
+            pv = state.getPVCoordinates()
+            stateVector = 1e-3 * np.concatenate((np.array(pv.getPosition().toArray()), np.array(pv.getVelocity().toArray())))
+            t_before_line1.append(finalTLE.getLine1())
+            t_before_line2.append(finalTLE.getLine2()) 
+            t_before_state_list.append(stateVector)
+
+    return t_before_line1 + t_after_line1, t_before_line2 + t_after_line2, t_before_state_list + t_after_state_list       
+
+
+
+
+
+
+def datetime2AbsDate(datetime_obj,utc):
+    """
+    Convert a Python datetime object to an Orekit AbsoluteDate object.
+    
+    Args:
+        datetime_obj (datetime): The datetime object to convert.
+        
+    Returns:
+        AbsoluteDate: The corresponding Orekit AbsoluteDate object.
+    """
+    from org.orekit.time import AbsoluteDate, TimeScalesFactory
+
+    #utc = TimeScalesFactory.getUTC()
+    return AbsoluteDate(
+        datetime_obj.year, 
+        datetime_obj.month, 
+        datetime_obj.day, 
+        datetime_obj.hour, 
+        datetime_obj.minute, 
+        datetime_obj.second + datetime_obj.microsecond / 1e6,  # convert microseconds to fractional seconds
+        utc
+    )
+
 
 
 if __name__ =="__main__":
     from datetime import datetime
     import numpy as np
-    testCase=3
+    testCase='tle'
 
     # Arbitrary Values from Orekit Example Files
     if testCase==1:
@@ -252,15 +518,14 @@ if __name__ =="__main__":
         solarCoefficient = 0.0345417
         satPar = [satelliteMass,crossSection,dragCoefficient,solarCoefficient]
 
+    if testCase == 'tle':   
+        initialEpoch = datetime(2025,6,8,8,10,17,342000)
+        finalEpoch = [datetime(2025,6,8,9,10,17,342000),datetime(2025,6,8,10,10,17,342000)]
+        TLEline1 = "1 01328U 65001A   25159.34000000  .00000000  00000-0  00000-0 0  9992"
+        TLEline2 = "2 01328   13.8730  45.1234 0001234 123.4567 234.5678 15.12345678901234"
 
 
-
-    finalState = monteCarloPropagator(initialState,initialCov,initialEpoch,finalEpoch,0, satPar)
+    tleLine1, tleLine2, finalState = TLEpropagator(TLEline1,TLEline2,finalEpoch)
     print(finalState)
-    #print(finalCov)
-
-    #finalState2,finalCov= MonteCarloPropagation(initialState,initialCov,initialEpoch,finalEpoch,10, satelliteMass, crossSection, dragCoefficient, solarCoefficient)
-    #print(finalState2)
-    #print(finalCov)
 
 

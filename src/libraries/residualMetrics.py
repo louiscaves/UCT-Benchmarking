@@ -118,9 +118,9 @@ def retrieveResiduals(args):
         'std': sigma
     }
 
-def fitMetrics(ref_obs, mode_df, propFunc, flag):
+def residualMetrics(ref_obs, mode_df, propFunc, flag):
     '''
-    The following function determines the fit metrics between propagated 
+    The following function determines the residual metrics between propagated 
     observations and a list of reference states. The residuals are determined 
     based on the projection of the great circle distance on the unit circle.
     
@@ -133,7 +133,7 @@ def fitMetrics(ref_obs, mode_df, propFunc, flag):
         --> False :  use the uctp_output dataframe
 
     Outputs:
-    fit_results - results dataframe containing the ids, epochs, residuals, 
+    residual_results - results dataframe containing the ids, epochs, residuals, 
                     rmse, mean, and std for each state tested
     '''
     
@@ -142,22 +142,10 @@ def fitMetrics(ref_obs, mode_df, propFunc, flag):
     
     # Use parallel processing to find residuals relative to each state concurrently
     with ProcessPoolExecutor(max_workers=multiprocessing.cpu_count()) as executor:
-        fit_results = list(executor.map(retrieveResiduals, args_list))
+        residual_results = list(executor.map(retrieveResiduals, args_list))
 
     # Output the total residuals data frame
-    return pd.DataFrame(fit_results)
-
-'''
-ref_obs = pd.read_csv('ref_obs.csv')
-#uctp_output = pd.read_csv('../data/uctpOutput.csv')
-associated_orbits = pd.read_csv('associated_orbits.csv')
-
-#uctp_output['sourcedData'] = uctp_output['sourcedData'].apply(lambda x: np.array(ast.literal_eval(x)))
+    return pd.DataFrame(residual_results)
 
 
-flag = True
-fit_residuals = fitMetrics(ref_obs, associated_orbits, 0, flag)
-#print(fit_residuals["Residuals"])
-#print(fit_residuals["id"])
-'''
 

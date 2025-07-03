@@ -22,6 +22,8 @@ def _propagate_single_TLE(args):
     """Helper function to allow multiprocessing of TLE propagation"""
     
     line1, line2, t_end, propagator = args
+    if not isinstance(t_end, list):
+        t_end = [t_end]
     return propagator(line1, line2, t_end)
 
 def _propRef(ref_orbits, cand_orbits, propagator):
@@ -90,6 +92,14 @@ def _propRef_TLE(ref_orbits, cand_orbits, propagator):
 
     # Separate results
     prop_line1, prop_line2, prop_state = zip(*results)
+    
+    # Deal with list unwrapping
+    if isinstance(prop_line1[0], list):
+        prop_line1 = tuple(x[0] for x in prop_line1)
+    if isinstance(prop_line2[0], list):
+        prop_line2 = tuple(x[0] for x in prop_line2)
+    if isinstance(prop_state[0], list) and len(prop_state[0]) == 1:
+        prop_state = tuple(x[0] for x in prop_state)
 
     # Format into dataframe
     propagated_reference = pd.DataFrame({
@@ -183,7 +193,7 @@ def _safe_inverse_psd(cov, tol=1e-10):
 def _is_psd(matrix):
     return np.all(np.linalg.eigvalsh(matrix) >= -1e-10)
 
-def stateMetrics(ref, candidate, propagator, elsetMode=False):
+def stateMetrics(ref, candidate, propagator, elset_mode=False):
     """
     Computes various useful statistical scores for orbit residuals.
     
@@ -214,7 +224,7 @@ def stateMetrics(ref, candidate, propagator, elsetMode=False):
     point_size = ref.shape[0]
     stats = pd.DataFrame()
     
-    if elsetMode:   
+    if elset_mode:   
         # Propagate reference to candidate epochs
         prop_ref = _propRef_TLE(ref, candidate, propagator)
         

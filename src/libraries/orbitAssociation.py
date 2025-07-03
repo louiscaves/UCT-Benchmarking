@@ -144,6 +144,11 @@ def orbitAssociation(truth, est, propagator, elset_mode=False):
                     cospar_id +                 # New COSPAR ID
                     e_row['line1'][17:]             # Remainder of line unchanged
                 )
+                e_row['line2'] = (
+                    e_row['line2'][:2] +            # "1 "
+                    norad_id +                  # New NORAD
+                    e_row['line2'][7:]           # Remainder of line unchanged
+                )
                 e_row["elset"] = parseTLE(e_row['line1'], e_row['line2'])
                 associated_orbits.append(e_row)
             else:

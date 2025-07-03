@@ -387,7 +387,10 @@ def TLEpropagator(TLEline1, TLEline2, finalEpoch):
     initialEpoch = tle.getDate()
     
     # Convert obs list
-    t_obs = [datetime2AbsDate(o,utc) for o in finalEpoch]
+    if isinstance(finalEpoch, list):
+        t_obs = [datetime2AbsDate(o,utc) for o in finalEpoch]
+    else:
+        t_obs = [datetime2AbsDate(finalEpoch,utc)]
 
     # Split obs list at the state epoch into backward and forward propagation lists
     t_obs_before = [o for o in t_obs if o.compareTo(initialEpoch) < 0]

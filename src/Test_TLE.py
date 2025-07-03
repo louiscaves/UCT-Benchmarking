@@ -169,7 +169,7 @@ if __name__ == "__main__":
     
     t.mark("Orbit Association")
     
-    state_results = stateMetrics(orbitTruthData, orbitNoisyData, TLEpropagator, elset_mode=True)
+    state_results = stateMetrics(orbitTruthData, a_s, TLEpropagator, elset_mode=True)
     
     t.mark("State Metrics")
 

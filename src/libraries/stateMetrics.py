@@ -22,8 +22,6 @@ def _propagate_single_TLE(args):
     """Helper function to allow multiprocessing of TLE propagation"""
     
     line1, line2, t_end, propagator = args
-    if not isinstance(t_end, list):
-        t_end = [t_end]
     return propagator(line1, line2, t_end)
 
 def _propRef(ref_orbits, cand_orbits, propagator):

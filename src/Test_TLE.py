@@ -63,7 +63,6 @@ def add_noise_to_tle_orekit(line1, line2, noise_config):
     raan = tle.getRaan()
     argp = tle.getPerigeeArgument()
     mean_anomaly = tle.getMeanAnomaly()
-    mean_motion = tle.getMeanMotion()
     bstar = tle.getBStar()
     epoch = tle.getDate()
 
@@ -73,16 +72,20 @@ def add_noise_to_tle_orekit(line1, line2, noise_config):
     raan += np.random.normal(0, noise_config.get("raan", 0.0))
     argp += np.random.normal(0, noise_config.get("argp", 0.0))
     mean_anomaly += np.random.normal(0, noise_config.get("mean_anomaly", 0.0))
-    mean_motion += np.random.normal(0, noise_config.get("mean_motion", 0.0))
     bstar += np.random.normal(0, noise_config.get("bstar", 0.0))
     epoch_shift = noise_config.get("epoch_days", 0.0)
     epoch = epoch.shiftedBy(np.random.normal(0, epoch_shift * 86400))
 
-    # Clamp eccentricity and mean motion to physically valid ranges
+    # Clamp eccentricity to physically valid ranges
     ecc = np.clip(ecc, 1e-7, 0.9999999)
 
     # Clamp inclination [0, pi]
     inc = np.clip(inc, 0, np.pi)
+    
+    mean_anomaly = np.clip(mean_anomaly, 0, None)
+    
+    raan = np.clip(raan,0,2*np.pi)
+    argp = np.clip(argp,0,2*np.pi)
 
     # Classification must be a single character string
     classification = tle.getClassification()
@@ -107,7 +110,7 @@ def add_noise_to_tle_orekit(line1, line2, noise_config):
         int(tle.getEphemerisType()),
         int(tle.getElementNumber()),
         epoch,
-        float(mean_motion),
+        tle.getMeanMotion(),
         float(tle.getMeanMotionFirstDerivative()),
         float(tle.getMeanMotionSecondDerivative()),
         float(ecc),

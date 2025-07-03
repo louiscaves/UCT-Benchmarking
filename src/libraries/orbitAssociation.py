@@ -97,7 +97,7 @@ def orbitAssociation(truth, est, propagator, elset_mode=False):
         cost_matrix = np.zeros((n_est, n_truth))
         
         # Parallel propagate and compute cost
-        '''
+        
         with ProcessPoolExecutor() as executor:
             futures = [
                 executor.submit(
@@ -115,8 +115,6 @@ def orbitAssociation(truth, est, propagator, elset_mode=False):
             for future in as_completed(futures):
                 j, errors = future.result()
                 cost_matrix[:, j] = errors
-            '''
-        _compute_cost_column_TLE(2,truth_line1[2],truth_line2[2],truth_epochs[2],est_epochs,est_states,propagator)
             
         # Solve assignment problem using the Hungarian algorithm
         row_ind, col_ind = linear_sum_assignment(cost_matrix)

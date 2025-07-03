@@ -24,7 +24,6 @@ def _compute_cost_column(j, truth_state, truth_cov, t_epoch, satPars, est_epochs
     
 def _compute_cost_column_TLE(j, truth_line1, truth_line2, t_epoch, est_epochs, est_states, propagator):
     try:
-        # TODO: Why do you return a nan sometimes
         prop_line1, prop_line2, propagated_states = propagator(truth_line1, truth_line2, est_epochs)
         deltas = np.vstack(est_states) - np.vstack(propagated_states)
         errors = np.linalg.norm(deltas, axis=1)
@@ -46,7 +45,7 @@ def orbitAssociation(truth, est, propagator, elset_mode=False):
             SV Outputs: Lists of 6D state, 6x6 cov matrix
             TLE Inputs: TLE line 1, TLE line 2, list of final times
             TLE Outputs: Lists of TLE line 1, TLE line 2, 6D state
-        elset_mode (bool): If True, takes in TLE inputs. Defautls to False/state vector mode.
+        elset_mode (bool): If True, takes in TLE inputs. Defaults to False/state vector mode.
 
     Returns:
         associated_orbits (Pandas DataFrame): The associated orbits from "est" with a correctly filled "satNo" field 
@@ -225,6 +224,7 @@ def orbitAssociation(truth, est, propagator, elset_mode=False):
     
     # Convert result lists to DataFrames
     associated_orbits = pd.DataFrame(associated_orbits)
+    associated_orbits = associated_orbits.sort_values(by='satNo', ascending=True)
     nonassociated_orbits = pd.DataFrame(nonassociated_orbits)
 
     # Populate results dictionary

@@ -8,6 +8,7 @@ Created on Wed Jul  2 13:36:10 2025
 # === Import Required Libraries ===
 import numpy as np
 import os
+import time
 
 # === Import Local Dependencies ===
 import libraries.apiIntegration as apiI
@@ -15,8 +16,14 @@ from libraries.propagator import TLEpropagator
 from libraries.orbitAssociation import orbitAssociation
 from libraries.stateMetrics import stateMetrics
 
+from libraries.timerClass import Timer
+
 # Fix potential current working dir issues
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
+
+t = Timer()
+
+t.mark('Start')
 
 # Somehow select what kind of dataset user wants
 # TODO: For now, we're just using default data/calibration satellites
@@ -33,7 +40,10 @@ ESA_token = "ImUyZWM1M2ViLTRlM2UtNGYwYy05YjBkLTVkZGU2YTAxNzdjYyI.-lBJphYv0O3j0LT
     
 # Perform API call and obtain obs data, reference orbits, and decorrelated dataset
 # This function already handles intersection conflicts
+start_time = time.perf_counter()
 dataset, obsTruthData, orbitTruthData, satIDs, performance_info = apiI.generate_dataset(UDL_token, ESA_token, satIDs, timeframe, timeunit, endTime=end_timestamp, elset_mode=True)
+
+t.mark('Data Collection')
 
 # Dummy data corruption
 
@@ -125,7 +135,6 @@ def add_noise_to_tle_orekit(line1, line2, noise_config):
 
     return new_tle.getLine1(), new_tle.getLine2()
 
-
 # Main function to apply to DataFrame
 def generate_noisy_tles_orekit(df, noise_config=None):
     if noise_config is None:
@@ -152,9 +161,19 @@ def generate_noisy_tles_orekit(df, noise_config=None):
 orbitNoisyData = generate_noisy_tles_orekit(orbitTruthData)
 orbitNoisyData["elset"] = orbitNoisyData.apply(lambda row: apiI.parseTLE(row['line1'], row['line2']), axis=1)
 
+t.mark('Noise Injection')
+
 # Association
 if __name__ == "__main__":
     a_s, r, na_s = orbitAssociation(orbitTruthData, orbitNoisyData, TLEpropagator, elset_mode=True)
+    
+    t.mark("Orbit Association")
+    
+    state_results = stateMetrics(orbitTruthData, orbitNoisyData, TLEpropagator, elset_mode=True)
+    
+    t.mark("State Metrics")
+
+    t.report()
 
 
 

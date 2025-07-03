@@ -13,6 +13,7 @@ import os
 import libraries.apiIntegration as apiI
 from libraries.propagator import TLEpropagator
 from libraries.orbitAssociation import orbitAssociation
+from libraries.stateMetrics import stateMetrics
 
 # Fix potential current working dir issues
 os.chdir(os.path.dirname(os.path.abspath(__file__)))

@@ -11,7 +11,38 @@ import heapq
 
 from libraries.orbitCoverage import orbitCoverage
 
+def binTracks(ref_obs):
+    '''
+    Bins a set of observations into pseudo "tracks" for TLE generation.
+    
+    Args:
+        ref_obs (Pandas DataFrame): Dataframe of observations to bin.
+    
+    Returns:
+        List: List of binned Dataframes in sat num, df tuple pairs.
+    '''
+    # Split into two DataFrames: with and without sensor listed
+    with_id = ref_obs[ref_obs['idSensor'].notna()]
+    without_id = ref_obs[ref_obs['idSensor'].isna()]
+    
+    grouped_with_id = with_id.groupby(['idSensor', 'satNo'])
+    # If no sensor, group by location
+    grouped_without_id = without_id.groupby(['senlat', 'senlon', 'senalt', 'satNo'])
+    
+    bins = []
+    
+    for key, group in grouped_with_id:
+        if group.shape[0] >= 3:
+            bins.append((key[1],group))
+    
+    for key, group in grouped_without_id:
+        if group.shape[0] >= 3:
+            bins.append((key[3],group))
+        
+    return bins
 
+def generateTrackTLEs(ref_obs):
+    pass
 
 def downsample(ref_obs, dataset, objp, samplep, bins=10, rand=None):
     '''
@@ -309,7 +340,6 @@ def lowerOrbitCoverage(ref_obs, dataset, ref_orbits, objp, coveragep, rand=None)
     dataset = dataset.loc[mask_dataset]
     
     return ref_obs, dataset
-
 
 def increaseTrackDistance(ref_obs, dataset, ref_orbits, objp, trackp, rand=None):
     '''

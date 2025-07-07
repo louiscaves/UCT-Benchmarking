@@ -84,8 +84,8 @@ ESA_token = "ImUyZWM1M2ViLTRlM2UtNGYwYy05YjBkLTVkZGU2YTAxNzdjYyI.-lBJphYv0O3j0LT
     
 # Perform API call and obtain obs data, reference orbits, and decorrelated dataset
 # This function already handles intersection conflicts
-dataset, obsTruthData, orbitTruthData, satIDs, performance_info = apiI.generate_dataset(UDL_token, ESA_token, satIDs, timeframe, timeunit, endTime=end_timestamp)
-orbitTruthData = unitConversion(orbitTruthData)
+dataset, obsTruthData, svTruthData, elsetTruthData, satIDs, performance_info = apiI.generate_dataset(UDL_token, ESA_token, satIDs, timeframe, timeunit, endTime=end_timestamp)
+svTruthData = unitConversion(svTruthData)
 
 # Verify there's enough data for a full set
  # TODO
@@ -101,9 +101,10 @@ orbitTruthData = unitConversion(orbitTruthData)
 '''
 Insert format once we make changes
 '''
-orbitTruthData['cov_matrix'] = orbitTruthData['cov_matrix'].apply(lambda arr: json.dumps(arr.tolist()))
-obsTruthData.to_csv("./data/ref_obs.csv", index=False)
-orbitTruthData.to_csv("./data/ref_orbits.csv", index=False)
-dataset.to_csv("./data/dataset.csv", index=False)
+output_json = apiI.saveDataset(obsTruthData, dataset, svTruthData, elsetTruthData, './data/output_dataset.json')
+#svTruthData['cov_matrix'] = svTruthData['cov_matrix'].apply(lambda arr: json.dumps(arr.tolist()))
+#obsTruthData.to_csv("./data/ref_obs.csv", index=False)
+#svTruthData.to_csv("./data/ref_orbits.csv", index=False)
+#dataset.to_csv("./data/dataset.csv", index=False)
 
 # Send to UCTP...

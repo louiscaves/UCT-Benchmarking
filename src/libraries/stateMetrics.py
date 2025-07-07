@@ -9,6 +9,7 @@ import pandas as pd
 import numpy as np
 from scipy.stats import chi2
 from concurrent.futures import ProcessPoolExecutor
+from libraries.apiIntegration import TLEToSV
 
 # --- Helper Functions ---
 def _propagate_single(args):
@@ -16,6 +17,12 @@ def _propagate_single(args):
     
     state, cov, t_start, t_end, satPars, propagator = args
     return propagator(state, cov, t_start, t_end, 100, satPars)
+
+def _propagate_single_TLE(args):
+    """Helper function to allow multiprocessing of TLE propagation"""
+    
+    line1, line2, t_end, propagator = args
+    return propagator(line1, line2, t_end)
 
 def _propRef(ref_orbits, cand_orbits, propagator):
     '''
@@ -59,6 +66,46 @@ def _propRef(ref_orbits, cand_orbits, propagator):
         'cov_matrix': propagatedCovs
     })
     return propagatedReference
+
+def _propRef_TLE(ref_orbits, cand_orbits, propagator):
+    '''
+    Internal function to propagate TLE reference orbits to candidate ones.
+    Returns the propagated references.
+    '''
+
+    # Extract relevant epochs and reference values
+    candidate_epochs = pd.to_datetime([d['epoch'] for d in cand_orbits['elset']])
+    ref_line1 = ref_orbits['line1'].tolist() 
+    ref_line2 = ref_orbits['line2'].tolist() 
+
+    # Prepare arguments for parallel execution
+    args_list = [
+        (ref_line1[j], ref_line2[j], candidate_epochs[j], propagator)
+        for j in range(len(ref_orbits))
+    ]
+
+    # Run propagation in parallel
+    with ProcessPoolExecutor() as executor:
+        results = list(executor.map(_propagate_single_TLE, args_list))
+
+    # Separate results
+    prop_line1, prop_line2, prop_state = zip(*results)
+    
+    # Deal with list unwrapping
+    if isinstance(prop_line1[0], list):
+        prop_line1 = tuple(x[0] for x in prop_line1)
+    if isinstance(prop_line2[0], list):
+        prop_line2 = tuple(x[0] for x in prop_line2)
+    if isinstance(prop_state[0], list) and len(prop_state[0]) == 1:
+        prop_state = tuple(x[0] for x in prop_state)
+
+    # Format into dataframe
+    propagated_reference = pd.DataFrame({
+        'line1': prop_line1,
+        'line2': prop_line2,
+        'state': prop_state,
+    })
+    return propagated_reference
 
 def _compute_MD(truth, estimation):
     """
@@ -144,63 +191,84 @@ def _safe_inverse_psd(cov, tol=1e-10):
 def _is_psd(matrix):
     return np.all(np.linalg.eigvalsh(matrix) >= -1e-10)
 
-def stateMetrics(ref, candidate, propagator):
+def stateMetrics(ref, candidate, propagator, elset_mode=False):
     """
-    Computes various useful statistical scores for state vector residuals.
+    Computes various useful statistical scores for orbit residuals.
     
     Args:
-        ref (Pandas DataFrame): A dataframe of reference state vectors.
-        candidate (Pandas DataFrame): A dataframe of candidate state vectors.
-        Dataframes are assumed to be correlated by satellite number and equal length.
-        propagator (function): An orbit propagator to propagate state vectors.
-            Inputs: 6D state, 6x6 cov matrix, initial time, final time, satellite parameters (list of [mass,area,dragCoeff,solarRadPresCoeff])
-            Outputs: 6D state, 6x6 cov matrix
+        ref (Pandas DataFrame): A dataframe of reference orbits.
+        candidate (Pandas DataFrame): A dataframe of candidate orbits.
+        Dataframes are assumed to be correlated by satellite number ('satNo' column) and equal length.
+        propagator (function): An orbit propagator to propagate orbits.
+            SV Inputs: 6D state, 6x6 cov matrix, initial time, final time, satellite parameters (list of [mass,area,dragCoeff,solarRadPresCoeff])
+            SV Outputs: 6D state, 6x6 cov matrix
+            TLE Inputs: TLE line 1, TLE line 2, final time
+            TLE Outputs: TLE line 1, TLE line 2, 6D state
+        elset_mode (bool): If True, takes in TLE inputs. Defaults to False/state vector mode.
         
     Returns:
-        stats (Pandas DataFrame): Various statistical results for each vector.
+        stats (Pandas DataFrame): Various statistical results for each orbit.
         
     Raises:
         ValueError: If ref and candidate have varying sizes.
         
     """
-    # Ensure the reference and candidate datasets have the same number of state vectors
+    # Ensure the reference and candidate datasets have the same number of orbits
     if ref.shape[0] < candidate.shape[0]:
         raise ValueError("Inputs must have same number of vectors.")
     elif ref.shape[0] > candidate.shape[0]:
         ref = ref[ref['satNo'].isin(candidate['satNo'])]
 
     point_size = ref.shape[0]
-    state_cols = ['xpos', 'ypos', 'zpos', 'xvel', 'yvel', 'zvel']
-    pos_cols = ['xpos', 'ypos', 'zpos']
-    vel_cols = ['xvel', 'yvel', 'zvel']
-
-    # Propagate reference to candidate epochs
-    prop_ref = _propRef(ref, candidate, propagator)
     stats = pd.DataFrame()
-
-    # Mahalanobis Distance and p-score
-    MD = _compute_MD(prop_ref, candidate)
-    stats['Mahalanobis Distance'] = MD
-    stats['MD P-Score'] = 1 - chi2.cdf(MD, df=6)
-
-    # Euclidean Error Norms
-    delta = candidate[state_cols].values - prop_ref[state_cols].values
-    stats['Total Error Norm'] = np.linalg.norm(delta, axis=1)
-
-    delta = candidate[pos_cols].values - prop_ref[pos_cols].values
-    stats['Position Error Norm'] = np.linalg.norm(delta, axis=1)
-
-    delta = candidate[vel_cols].values - prop_ref[vel_cols].values
-    stats['Velocity Error Norm'] = np.linalg.norm(delta, axis=1)
-
-    # Bias
-    bias = candidate[state_cols].values - prop_ref[state_cols].values
-    stats[[f'{col} Bias' for col in state_cols]] = bias / point_size
-    stats['Total Bias'] = np.sum(bias / point_size, axis=1)
-
-    # NEES and p-score
-    NEES = _compute_NEES(ref, candidate)
-    stats['NEES'] = NEES
-    stats['NEES P-Score'] = 1 - chi2.cdf(NEES, df=6)
+    
+    if elset_mode:   
+        # Propagate reference to candidate epochs
+        prop_ref = _propRef_TLE(ref, candidate, propagator)
+        
+        prop_states = prop_ref['state'].values
+        
+        # Obtain candidate state vectors from TLEs
+        cand_states = [TLEToSV(l1,l2) for l1, l2 in zip(candidate['line1'].tolist(), candidate['line2'].tolist())]
+        
+        # Euclidean Error Norms
+        delta = np.vstack(cand_states) - np.vstack(prop_states)
+        stats['Total Error Norm'] = np.linalg.norm(delta, axis=1)
+        pos_delta = delta[:, :3]
+        stats['Position Error Norm'] = np.linalg.norm(pos_delta, axis=1)
+        vel_delta = delta[:, 3:]
+        stats['Velocity Error Norm'] = np.linalg.norm(vel_delta, axis=1)
+    else:
+        state_cols = ['xpos', 'ypos', 'zpos', 'xvel', 'yvel', 'zvel']
+        pos_cols = ['xpos', 'ypos', 'zpos']
+        vel_cols = ['xvel', 'yvel', 'zvel']
+    
+        # Propagate reference to candidate epochs
+        prop_ref = _propRef(ref, candidate, propagator)
+    
+        # Mahalanobis Distance and p-score
+        MD = _compute_MD(prop_ref, candidate)
+        stats['Mahalanobis Distance'] = MD
+        stats['MD P-Score'] = 1 - chi2.cdf(MD, df=6)
+    
+        # Euclidean Error Norms
+        delta = candidate[state_cols].values - prop_ref[state_cols].values
+        stats['Total Error Norm'] = np.linalg.norm(delta, axis=1)
+    
+        delta = candidate[pos_cols].values - prop_ref[pos_cols].values
+        stats['Position Error Norm'] = np.linalg.norm(delta, axis=1)
+    
+        delta = candidate[vel_cols].values - prop_ref[vel_cols].values
+        stats['Velocity Error Norm'] = np.linalg.norm(delta, axis=1)
+    
+        # Bias
+        bias = candidate[state_cols].values - prop_ref[state_cols].values
+        stats[[f'{col} Bias' for col in state_cols]] = bias / point_size
+        stats['Total Bias'] = np.sum(bias / point_size, axis=1)
+    
+        # NEES and p-score
+        NEES = _compute_NEES(ref, candidate)
+        stats['NEES'] = NEES
+        stats['NEES P-Score'] = 1 - chi2.cdf(NEES, df=6)
 
     return stats

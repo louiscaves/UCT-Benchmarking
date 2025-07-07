@@ -24,15 +24,15 @@ def _compute_cost_column(j, truth_state, truth_cov, t_epoch, satPars, est_epochs
     
 def _compute_cost_column_TLE(j, truth_line1, truth_line2, t_epoch, est_epochs, est_states, propagator):
     try:
-        prop_line1, prop_line2, propagated_states = np.array(propagator(truth_line1, truth_line2, est_epochs))
-        deltas = est_states - propagated_states
+        prop_line1, prop_line2, propagated_states = propagator(truth_line1, truth_line2, est_epochs)
+        deltas = np.vstack(est_states) - np.vstack(propagated_states)
         errors = np.linalg.norm(deltas, axis=1)
         return j, errors
     except Exception as e:
         print(f"[ERROR] Propagation failed for truth index {j}: {e}")
-        return j, np.full(est_states.shape[0], np.inf)
+        return j, np.full(len(est_states), np.inf)
 
-def orbitAssociation(truth, est, propagator, TLE_mode=False):
+def orbitAssociation(truth, est, propagator, elset_mode=False):
     """
     Associates a list of candidate state vectors with a list of reference ones via linear sum assignment.
     This is globally optimized, so the lowest possible error assignments are performed for all candidates.
@@ -45,7 +45,7 @@ def orbitAssociation(truth, est, propagator, TLE_mode=False):
             SV Outputs: Lists of 6D state, 6x6 cov matrix
             TLE Inputs: TLE line 1, TLE line 2, list of final times
             TLE Outputs: Lists of TLE line 1, TLE line 2, 6D state
-        TLE_mode (bool): If True, takes in TLE inputs. Defautls to False/state vector mode.
+        elset_mode (bool): If True, takes in TLE inputs. Defaults to False/state vector mode.
 
     Returns:
         associated_orbits (Pandas DataFrame): The associated orbits from "est" with a correctly filled "satNo" field 
@@ -65,13 +65,13 @@ def orbitAssociation(truth, est, propagator, TLE_mode=False):
     # Initialize results dictionary
     results = {"Expected State Count": n_truth}
 
-    if TLE_mode:
+    if elset_mode:
         # Generate arrays of truth and est TLE lines
-        est_line1 = est['line1'].values.to_list()
-        est_line2 = est['line2'].values.to_list()
+        est_line1 = est['line1'].tolist() 
+        est_line2 = est['line2'].tolist() 
         
-        truth_line1 = truth['line1'].values.to_list()
-        truth_line2 = truth['line2'].values.to_list()
+        truth_line1 = truth['line1'].tolist() 
+        truth_line2 = truth['line2'].tolist() 
         
         # Parse TLEs and obtain epochs (+ satNo)
         est_parsed = est['elset']
@@ -81,13 +81,13 @@ def orbitAssociation(truth, est, propagator, TLE_mode=False):
         truth_satnos = [d['NORAD_ID'] for d in truth_parsed]
         
         # Sort est by chronological order
-        est_combined = list(zip(est_epochs, est_line1, est_line2))
-        est_combined_chronological = sorted(est_combined, key=lambda x: x[0])
+        sorted_indices = sorted(range(len(est_epochs)), key=lambda i: est_epochs[i])
         
-        est_epochs_sorted, est_line1_sorted, est_line2_sorted = zip(*est_combined_chronological)
-        est_epochs = list(est_epochs_sorted)
-        est_line1 = list(est_line1_sorted)
-        est_line2 = list(est_line2_sorted)
+        # Apply that order to est and the lists
+        est = est.iloc[sorted_indices].reset_index(drop=True)
+        est_line1 = [est_line1[i] for i in sorted_indices]
+        est_line2 = [est_line2[i] for i in sorted_indices]
+        est_epochs = [est_epochs[i] for i in sorted_indices]
         
         # Generate state vectors of est TLEs (needed for cost)
         est_states = [TLEToSV(l1,l2) for l1, l2 in zip(est_line1, est_line2)]
@@ -96,6 +96,7 @@ def orbitAssociation(truth, est, propagator, TLE_mode=False):
         cost_matrix = np.zeros((n_est, n_truth))
         
         # Parallel propagate and compute cost
+        
         with ProcessPoolExecutor() as executor:
             futures = [
                 executor.submit(
@@ -142,6 +143,11 @@ def orbitAssociation(truth, est, propagator, TLE_mode=False):
                     e_row['line1'][7:9] +           # Classification + space
                     cospar_id +                 # New COSPAR ID
                     e_row['line1'][17:]             # Remainder of line unchanged
+                )
+                e_row['line2'] = (
+                    e_row['line2'][:2] +            # "1 "
+                    norad_id +                  # New NORAD
+                    e_row['line2'][7:]           # Remainder of line unchanged
                 )
                 e_row["elset"] = parseTLE(e_row['line1'], e_row['line2'])
                 associated_orbits.append(e_row)
@@ -223,6 +229,7 @@ def orbitAssociation(truth, est, propagator, TLE_mode=False):
     
     # Convert result lists to DataFrames
     associated_orbits = pd.DataFrame(associated_orbits)
+    associated_orbits = associated_orbits.sort_values(by='satNo', ascending=True)
     nonassociated_orbits = pd.DataFrame(nonassociated_orbits)
 
     # Populate results dictionary

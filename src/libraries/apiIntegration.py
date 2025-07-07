@@ -9,10 +9,9 @@ import requests, base64, warnings, pandas as pd, re, datetime, asyncio, aiohttp,
 
 import orekit
 from orekit.pyhelpers import setup_orekit_curdir
-from org.orekit.propagation.analytical.tle import TLE, TLEPropagator
-
 vm_started = orekit.initVM()
 setup_orekit_curdir()
+from org.orekit.propagation.analytical.tle import TLE, TLEPropagator
 
 # Because HTTPS is annoying
 def _supress_warn():
@@ -140,9 +139,9 @@ def TLEToSV(line1,line2):
     date = tle.getDate()
     
     # Obtain and parse state vector
-    pv_coords = propagator.getPVCoordinates(date, propagator.getFrame())
-    position = pv_coords.getPosition().toArray() / 1000.0  # m to km
-    velocity = pv_coords.getVelocity().toArray() / 1000.0  # m/s to km/s
+    pv_coords = propagator.getPVCoordinates(date)
+    position = np.array(pv_coords.getPosition().toArray()) / 1000.0  # m to km
+    velocity = np.array(pv_coords.getVelocity().toArray()) / 1000.0  # m/s to km/s
     return np.hstack((position, velocity))
     
 def parseTLE(line1, line2):
@@ -183,25 +182,30 @@ def parseTLE(line1, line2):
     TLE = line1 + " " + line2
     lines = TLE.split()
 
-    elset = {
-        'NORAD_ID': int(lines[1][0:-1]),
-        'classification': lines[1][-1],
-        'COSPAR_ID': lines[2],
-        'BC': float(re.sub(r'([+-]\d+)([+-]\d+)', r'\1e\2', lines[5])),
-        'n_ddot': float(re.sub(r'([+-]\d+)([+-]\d+)', r'\1e\2', lines[5])),
-        'B_star': float(re.sub(r'([+-]\d+)([+-]\d+)', r'\1e\2', lines[6])),
-        'ephemeris_type': int(lines[7]),
-        'elset_num': int(lines[8][0:-1]),
-        'inclination': float(lines[11]),
-        'RAAN': float(lines[12]),
-        'eccentricity': float(lines[13])/(10**7),
-        'perigee': float(lines[14]),
-        'mean_anomaly': float(lines[15]),
-        'mean_motion': float(lines[16][0:11]),
-        'rev_num': int(lines[16][11:-1]),
-        'line1': line1,
-        'line2': line2
-        }
+    if len(lines) > 17:
+        lines = lines[:16] + [''.join(lines[16:]).replace(' ', '0')]
+    try:
+        elset = {
+            'NORAD_ID': int(lines[1][0:-1]),
+            'classification': lines[1][-1],
+            'COSPAR_ID': lines[2],
+            'BC': float(re.sub(r'^([+-]?)(\d{5})([+-]\d)$', r'\g<1>0.\g<2>e\g<3>', lines[4])),
+            'n_ddot': float(re.sub(r'^([+-]?)(\d{5})([+-]\d)$', r'\g<1>0.\g<2>e\g<3>', lines[5])) if lines[5] != '00000-0' else 0.0,
+            'B_star': float(re.sub(r'^([+-]?)(\d{5})([+-]\d)$', r'\g<1>0.\g<2>e\g<3>', lines[6])) if lines[6] != '00000-0' else 0.0,
+            'ephemeris_type': int(lines[7]),
+            'elset_num': int(lines[8][0:-1]),
+            'inclination': float(lines[11]),
+            'RAAN': float(lines[12]),
+            'eccentricity': float(lines[13])/(10**7),
+            'perigee': float(lines[14]),
+            'mean_anomaly': float(lines[15]),
+            'mean_motion': float(lines[16][0:11]),
+            'rev_num': int(lines[16][11:-1]),
+            'line1': line1,
+            'line2': line2
+            }
+    except ValueError:
+        print("Death")
 
     year = int(lines[3][0:2])
     if year > 56:
@@ -530,7 +534,7 @@ def async_UDL_batch_query(token, service, params_list, dt=0.1, count=False, hist
             _batch_UDL_query(token,service,params_list,dt,count,history)
         )
 
-def generate_dataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_datapoints=0,endTime='now',elsetMode=False):
+def generate_dataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_datapoints=0,endTime='now',elset_mode=False):
     """
     Generates a benchmark  dataset given satellites and various parameters.
     
@@ -543,7 +547,7 @@ def generate_dataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_
         dt (float): Rate limit for UDL calls in sec. Please check EULA or contact Bluestack before making this very small. Defaults to 0.1.
         max_datapoints (int): If > 0, limit of obs data return per satellite, returning newest obs. Defaults to 0 (disabled), max 10000.
         endTime (datetime.datetime): Sets the end time of the data timespan. Defaults to 'now' which sets end to current time.
-        elsetMode (bool): If True, returns elsets on orbitTruthData. Else, returns state vectors. Defaults to False.
+        elset_mode (bool): If True, returns elsets on orbitTruthData. Else, returns state vectors. Defaults to False.
         
     Returns:
         Pandas DataFrame: A dataset of "uct" observations.
@@ -596,7 +600,7 @@ def generate_dataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_
     obs_elapsed_time = time.perf_counter() - start_time
     
     # If elset mode is enabled, get TLEs for each satellite
-    if elsetMode:
+    if elset_mode:
         # Use "current" call if allowed, else grab individuals
         if endTime == 'now':
             orbitTruthData = UDL_query(UDL_token, "elset/current", {

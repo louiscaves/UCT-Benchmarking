@@ -368,6 +368,7 @@ def TLEpropagator(TLEline1, TLEline2, finalEpoch):
     finalTLEline2: list of str, second line of propagated TLE
     finalStateList: list of 6x1 numpy array, state vector at each epoch in finalEpoch
     '''
+    import numpy as np
     import orekit
     orekit.initVM()
 

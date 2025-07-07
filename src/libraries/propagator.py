@@ -359,8 +359,8 @@ def TLEpropagator(TLEline1, TLEline2, finalEpoch):
     Funciton to propagate a TLE using Orekit's SGP4 propagator.
 
     inputs:
-    TLEline1: str, first line of TLE
-    TLEline2: str, second line of TLE
+    TLEline1: str, first line of TLE OR 6x1 numpy array, state vector in J2000 ECI Frame
+    TLEline2: str, second line of TLE OR datetime object, epoch of state vector
     finalEpoch: list of datetime object, epoch to propagate to in chrono order
     
     outputs:
@@ -381,17 +381,50 @@ def TLEpropagator(TLEline1, TLEline2, finalEpoch):
 
     utc = TimeScalesFactory.getUTC()
 
-    # Split obs list at the state epoch into backward and forward propagation lists
-    t_obs_before = [datetime2AbsDate(t_ob,utc) for t_ob in finalEpoch if t_ob < initialEpoch]
-    t_obs_after = [datetime2AbsDate(t_ob,utc) for t_ob in finalEpoch if t_ob >= initialEpoch]
+    fixedPoint = FixedPointTleGenerationAlgorithm() # convert propagated state to TLE
 
-    # Initialize
-    tle = TLE(TLEline1, TLEline2)
-    epoch = tle.getDate()
+
+    # If input is a state vector, convert to TLE
+    if isinstance(TLEline1, str) == False:
+        stateVector = TLEline1
+        initialDateTime = TLEline2
+        # Convert state vector to TLE
+        from org.orekit.utils import Constants
+        from org.orekit.orbits import CartesianOrbit, KeplerianOrbit
+        from org.orekit.utils import PVCoordinates
+        from org.hipparchus.geometry.euclidean.threed import Vector3D
+        from org.orekit.propagation import SpacecraftState
+        # Create AbsoluteDate from initialEpoch
+        initialEpoch = datetime2AbsDate(initialDateTime, utc)
+        # Create PVCoordinates from state vector
+        position = Vector3D(float(stateVector[0]), float(stateVector[1]), float(stateVector[2]))
+        velocity = Vector3D(float(stateVector[3]), float(stateVector[4]), float(stateVector[5]))
+        pvCoordinates = PVCoordinates(position, velocity)
+        # Create CartesianOrbit from PVCoordinates
+        orbit = CartesianOrbit(pvCoordinates, FramesFactory.getEME2000(), initialEpoch, Constants.WGS84_EARTH_MU)
+        # Create TLE from CartesianOrbit
+        state = SpacecraftState(orbit)
+        #keplerianOrbit = KeplerianOrbit(orbit)  # Convert Cartesian → Keplerian
+        templateLine1 = "1 99999U 23001A   25160.00000000  .00000000  00000-0  00000-0 0  9999"
+        templateLine2 = "2 99999  98.0000 000.0000 0001000 000.0000 000.0000 15.00000000  9999"
+        # Create TLE template
+        templateTLE = TLE(templateLine1, templateLine2)
+        # Generate TLE from state vector
+        tle = TLE.stateToTLE(state, templateTLE, fixedPoint)
+
+
+    else: 
+        # Initialize
+        tle = TLE(TLEline1, TLEline2)
+        initialEpoch = tle.getDate()
+
+    # Split obs list at the state epoch into backward and forward propagation lists
+    t_obs_before = [datetime2AbsDate(t_ob,utc) for t_ob in finalEpoch if datetime2AbsDate(t_ob,utc).compareTo(initialEpoch) < 0]
+    t_obs_after = [datetime2AbsDate(t_ob,utc) for t_ob in finalEpoch if datetime2AbsDate(t_ob,utc).compareTo(initialEpoch) >= 0]
+
 
     propagator = TLEPropagator.selectExtrapolator(tle)
     ephemGen = propagator.getEphemerisGenerator()
-    fixedPoint = FixedPointTleGenerationAlgorithm() # convert propagated state to TLE
 
 
     t_before_line1=[]
@@ -462,7 +495,7 @@ def datetime2AbsDate(datetime_obj,utc):
 if __name__ =="__main__":
     from datetime import datetime
     import numpy as np
-    testCase='tle'
+    testCase='SV-tle'
 
     # Arbitrary Values from Orekit Example Files
     if testCase==1:
@@ -524,8 +557,15 @@ if __name__ =="__main__":
         TLEline1 = "1 01328U 65001A   25159.34000000  .00000000  00000-0  00000-0 0  9992"
         TLEline2 = "2 01328   13.8730  45.1234 0001234 123.4567 234.5678 15.12345678901234"
 
+    if testCase == 'SV-tle':   
+        initialEpoch = datetime(2025,6,8,8,10,17,342000)
+        finalEpoch = [datetime(2025,6,8,9,10,17,342000),datetime(2025,6,8,10,10,17,342000)]
+        initialState = np.array([-7365971.28111,-1331399.7084,1514249.14205,1976.71138257,-5225.284848027,4472.66176583])
+        TLEline1 = initialState
+        TLEline2 = initialEpoch
 
     tleLine1, tleLine2, finalState = TLEpropagator(TLEline1,TLEline2,finalEpoch)
-    print(finalState)
+    print(tleLine1)
+    print(tleLine2)
 
 

@@ -1,9 +1,9 @@
 {
   "association_results": {
     "Expected State Count": 6,
-    "Associated State Count": 6,
-    "Non-Associated State Count": 0,
-    "Undiscovered Truth States": 0
+    "Associated Orbit Count": 6,
+    "Non-Associated Orbit Count": 0,
+    "Undiscovered Reference Orbits": 0
   },
   "binary_results": [
     {
@@ -21,7 +21,7 @@
   ],
   "state_results": [
     {
-      "Mahalanobis Distance": 1268845.2278015888,
+      "Mahalanobis Distance": 1268849.14588466,
       "MD P-Score": 0.0,
       "Total Error Norm": 37010.06679657917,
       "Position Error Norm": 37010.0664166558,
@@ -37,7 +37,7 @@
       "NEES P-Score": 0.0
     },
     {
-      "Mahalanobis Distance": 8285753.8717744285,
+      "Mahalanobis Distance": 8285663.257320343,
       "MD P-Score": 0.0,
       "Total Error Norm": 39585.98239188689,
       "Position Error Norm": 39585.98162949077,
@@ -53,7 +53,7 @@
       "NEES P-Score": 0.0
     },
     {
-      "Mahalanobis Distance": 1700523.2273477498,
+      "Mahalanobis Distance": 1700523.0408180966,
       "MD P-Score": 0.0,
       "Total Error Norm": 36763.27681747929,
       "Position Error Norm": 36763.27602398106,
@@ -69,7 +69,7 @@
       "NEES P-Score": 0.0
     },
     {
-      "Mahalanobis Distance": 1604013.0841426575,
+      "Mahalanobis Distance": 1604013.086295138,
       "MD P-Score": 0.0,
       "Total Error Norm": 36838.462084149825,
       "Position Error Norm": 36838.460696380025,
@@ -85,7 +85,7 @@
       "NEES P-Score": 0.0
     },
     {
-      "Mahalanobis Distance": 20940476.992582336,
+      "Mahalanobis Distance": 20925321.905738045,
       "MD P-Score": 0.0,
       "Total Error Norm": 26288.585603833963,
       "Position Error Norm": 26288.58459487999,
@@ -101,7 +101,7 @@
       "NEES P-Score": 0.0
     },
     {
-      "Mahalanobis Distance": 5080352.561133294,
+      "Mahalanobis Distance": 5080352.005104156,
       "MD P-Score": 0.0,
       "Total Error Norm": 49490.23882637523,
       "Position Error Norm": 49490.23797039538,

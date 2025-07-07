@@ -419,9 +419,15 @@ def TLEpropagator(TLEline1, TLEline2, finalEpoch):
         tle = TLE(TLEline1, TLEline2)
         initialEpoch = tle.getDate()
 
+    # Convert obs list
+    if isinstance(finalEpoch, list):
+        t_obs = [datetime2AbsDate(o,utc) for o in finalEpoch]
+    else:
+        t_obs = [datetime2AbsDate(finalEpoch,utc)]
+
     # Split obs list at the state epoch into backward and forward propagation lists
-    t_obs_before = [datetime2AbsDate(t_ob,utc) for t_ob in finalEpoch if datetime2AbsDate(t_ob,utc).compareTo(initialEpoch) < 0]
-    t_obs_after = [datetime2AbsDate(t_ob,utc) for t_ob in finalEpoch if datetime2AbsDate(t_ob,utc).compareTo(initialEpoch) >= 0]
+    t_obs_before = [o for o in t_obs if o.compareTo(initialEpoch) < 0]
+    t_obs_after = [o for o in t_obs if o.compareTo(initialEpoch) >= 0]
 
 
     propagator = TLEPropagator.selectExtrapolator(tle)

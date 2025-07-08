@@ -5,7 +5,7 @@ Created on Fri Jun  6 08:51:11 2025
 @author: Gabriel Lundin
 """
 
-import requests, base64, warnings, pandas as pd, re, datetime, asyncio, aiohttp, time, numpy as np
+import requests, base64, warnings, pandas as pd, re, datetime, asyncio, aiohttp, time, numpy as np, json
 
 import orekit
 from orekit.pyhelpers import setup_orekit_curdir
@@ -365,8 +365,6 @@ def celestrak_query(params, table='gp'):
         raise requests.exceptions.HTTPError(resp, "Query failed for unknown reason ("+str(resp.status_code)+"); double-check query parameters.")
     return pd.DataFrame(resp.json())
 
-
-
 def datetime_to_UDL(time,micro=6):
     """
     Converts a datetime object to UDL formatting.
@@ -404,58 +402,6 @@ def UDL_to_datetime(time):
     """
         
     return datetime.datetime.strptime(time,"%Y-%m-%dT%H:%M:%S.%fZ")
-    
-'''
-def run_parallel_UDL_queries(token, service, params_list, dt):
-    """
-    Performs an async batch of UDL searchs using the given parameters. 
-    Does not support History API calls or count calls.
-
-    Args:
-        token (string): Your UDL Base64 login token. If you don't have one, use UDL_token_gen or the Utilities page of the UDL Help site.
-        service (string): The service requested from UDL.
-        params_list (list): A list of params sent into UDL_query. Read that documentation for more information.
-        dt (float): Rate limit for UDL calls in seconds.
-
-    Returns:
-        Pandas DataFrame: The results of your queries concated
-
-    Raises:
-        TypeError: If input types are incorrect.
-        HTTPError: If a query fails.
-    """
-
-    coro = _async_batch_query(token, service, params_list, dt)
-    
-    try:
-        loop = asyncio.get_running_loop()
-    except RuntimeError:
-        loop = None
-    
-    if loop and loop.is_running():
-        if inspect.iscoroutinefunction(run_parallel_UDL_queries):
-            return coro
-        else:
-            import nest_asyncio
-            nest_asyncio.apply()
-            return loop.run_until_complete(coro)
-    else:
-        return asyncio.run(coro)
-
-async def _async_batch_query(token, service, params_list, dt) -> pd.DataFrame:
-    rate_lock = asyncio.Lock()
-    tasks = [_call_with_rate_limit(token, service, p, dt, rate_lock) for p in params_list]
-    results = await asyncio.gather(*tasks)
-    return pd.concat(results, ignore_index=True)
-
-async def _call_with_rate_limit(token, service, params, dt, rate_lock):
-    async with rate_lock:
-        start = time.time()
-        df = await asyncio.to_thread(UDL_query, token, service, params)
-        elapsed = time.time() - start
-        await asyncio.sleep(max(0, dt - elapsed))  # Ensure dt between call *starts*
-        return df
-'''
 
 async def _async_UDL_query(token, service, params, count=False, history=False):
     """
@@ -534,7 +480,7 @@ def async_UDL_batch_query(token, service, params_list, dt=0.1, count=False, hist
             _batch_UDL_query(token,service,params_list,dt,count,history)
         )
 
-def generate_dataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_datapoints=0,endTime='now',elset_mode=False):
+def generate_dataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_datapoints=0,endTime='now'):
     """
     Generates a benchmark  dataset given satellites and various parameters.
     
@@ -547,12 +493,12 @@ def generate_dataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_
         dt (float): Rate limit for UDL calls in sec. Please check EULA or contact Bluestack before making this very small. Defaults to 0.1.
         max_datapoints (int): If > 0, limit of obs data return per satellite, returning newest obs. Defaults to 0 (disabled), max 10000.
         endTime (datetime.datetime): Sets the end time of the data timespan. Defaults to 'now' which sets end to current time.
-        elset_mode (bool): If True, returns elsets on orbitTruthData. Else, returns state vectors. Defaults to False.
         
     Returns:
         Pandas DataFrame: A dataset of "uct" observations.
         Pandas DataFrame: The truth observations, matched using "id" field. 
-        Pandas DataFrame: The truth orbits of requested satellites.
+        Pandas DataFrame: The truth state vectors of requested satellites.
+        Pandas DataFrame: The truth TLEs of requested satellites.
         Array (int): All satellites that were actually obtained.
         Dict: Various runtime data.
         
@@ -599,73 +545,54 @@ def generate_dataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_
     # Compute elapsed time for the observation query step
     obs_elapsed_time = time.perf_counter() - start_time
     
-    # If elset mode is enabled, get TLEs for each satellite
-    if elset_mode:
-        # Use "current" call if allowed, else grab individuals
-        if endTime == 'now':
-            orbitTruthData = UDL_query(UDL_token, "elset/current", {
-                "satNo": ",".join(map(str, satIDs)),
-            })
-        else:
-            params_list = [{
-                "satNo": str(ID),
-                "epoch": sweep_time,
-                "uct": "false",
-                "dataMode": "REAL",
-                "sort": "epoch,DESC",
-                "maxResults": 1
-            } for ID in satIDs]
-            orbitTruthData = async_UDL_batch_query(UDL_token, "elset", params_list, dt)
-        # Parse TLEs into usable orbital elements
-        orbitTruthData["elset"] = orbitTruthData.apply(lambda row: parseTLE(row['line1'], row['line2']), axis=1)
-    else:
-        # If not using TLEs, required to do batch call (no access to statevector/current)
-        params_list = [{
-            "satNo": str(ID),
-            "epoch": sweep_time,
-            "uct": "false",
-            "dataMode": "REAL",
-            "sort": "epoch,DESC",
-        } for ID in satIDs]
+    # Grabs state vector data
+    # Required to do batch call (no access to statevector/current)
+    params_list = [{
+        "satNo": str(ID),
+        "epoch": sweep_time,
+        "uct": "false",
+        "dataMode": "REAL",
+        "sort": "epoch,DESC",
+    } for ID in satIDs]
         
-        orbitTruthData = async_UDL_batch_query(UDL_token, "statevector", params_list, dt)
+    stateTruthData = async_UDL_batch_query(UDL_token, "statevector", params_list, dt)
     
-        # Remove duplicate state vectors and prioritize ones with covariance
-        if orbitTruthData['satNo'].nunique() < len(orbitTruthData):
-            df = orbitTruthData.copy()
-            # Create helper column to track presence of covariance
-            cov_sources = ['eqCov', 'cov']
-            df['has_cov'] = np.any(
-                [df[col].notna() if col in df.columns else pd.Series(False, index=df.index) for col in cov_sources],
-                axis=0
-            )
-            df_sorted = df.sort_values(by='epoch', ascending=False)
+    # Remove duplicate state vectors and prioritize ones with covariance
+    if stateTruthData['satNo'].nunique() < len(stateTruthData):
+        df = stateTruthData.copy()
+        # Create helper column to track presence of covariance
+        cov_sources = ['eqCov', 'cov']
+        df['has_cov'] = np.any(
+            [df[col].notna() if col in df.columns else pd.Series(False, index=df.index) for col in cov_sources],
+            axis=0
+        )
+        df_sorted = df.sort_values(by='epoch', ascending=False)
     
-            # Select latest row with valid covariance if available, otherwise just the latest
-            def _select_row(group):
-                valid_rows = group[group['has_cov']]
-                if not valid_rows.empty:
-                    return valid_rows.iloc[0]
-                else:
-                    return group.iloc[0]
+        # Select latest row with valid covariance if available, otherwise just the latest
+        def _select_row(group):
+            valid_rows = group[group['has_cov']]
+            if not valid_rows.empty:
+                return valid_rows.iloc[0]
+            else:
+                return group.iloc[0]
     
-            orbitTruthData = df_sorted.groupby('satNo', group_keys=False).apply(_select_row)
-            orbitTruthData = orbitTruthData.reset_index(drop=True)
-            orbitTruthData.drop(columns='has_cov', inplace=True, errors='ignore')
+        stateTruthData = df_sorted.groupby('satNo', group_keys=False).apply(_select_row)
+        stateTruthData = stateTruthData.reset_index(drop=True)
+        stateTruthData.drop(columns='has_cov', inplace=True, errors='ignore')
     
     # Convert epoch times to datetime
-    orbitTruthData["epoch"] = [UDL_to_datetime(t) for t in orbitTruthData["epoch"]]
+    stateTruthData["epoch"] = [UDL_to_datetime(t) for t in stateTruthData["epoch"]]
     
     # Format drag coeff and solar rad coeff correctly
     cols_to_fill = ['dragCoeff', 'solarRadPressCoeff']
     for col in cols_to_fill:
-        if col not in orbitTruthData.columns:
-            orbitTruthData[col] = 0
+        if col not in stateTruthData.columns:
+            stateTruthData[col] = 0
         else:
-            orbitTruthData[col] = orbitTruthData[col].fillna(0)
+            stateTruthData[col] = stateTruthData[col].fillna(0)
     
     # If a satellite has no orbit data, drop it from list and obs
-    satIDs = orbitTruthData["satNo"].unique()
+    satIDs = stateTruthData["satNo"].unique()
     orbit_sats = len(satIDs)
     obsTruthData = obsTruthData[obsTruthData['satNo'].isin(satIDs)]
     
@@ -680,19 +607,41 @@ def generate_dataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_
     # Only interested in mass and area
     keys = ['satno','mass','xSectAvg']
     supp_data = pd.DataFrame([{k: d.get(k) for k in keys} for d in resp['attributes']])
-    # Rename columns for consistency with orbitTruthData
+    # Rename columns for consistency with stateTruthData
     supp_data = supp_data.rename(columns={'satno': 'satNo', 'xSectAvg': 'crossSection'})
     # Fill any missing values with 0
     supp_data = supp_data.fillna(0)
     # Merge into main dataset, ensuring no info is lost
-    orbitTruthData = pd.merge(orbitTruthData, supp_data, on='satNo', how='left')
-    orbitTruthData = orbitTruthData.fillna({
+    stateTruthData = pd.merge(stateTruthData, supp_data, on='satNo', how='left')
+    stateTruthData = stateTruthData.fillna({
         'mass': 0,
         'crossSection': 0
     })
     
-    # Compute elapsed time for orbit query step
-    orbit_elapsed_time = time.perf_counter() - obs_elapsed_time - start_time
+    # Compute elapsed time for state vector query step
+    sv_elapsed_time = time.perf_counter() - obs_elapsed_time - start_time
+    
+    # Grab TLE data. Assumes that you can get it if a state vector exists
+    # Use "current" call if allowed, else grab individuals
+    if endTime == 'now':
+        elsetTruthData = UDL_query(UDL_token, "elset/current", {
+            "satNo": ",".join(map(str, satIDs)),
+        })
+    else:
+        params_list = [{
+            "satNo": str(ID),
+            "epoch": sweep_time,
+            "uct": "false",
+            "dataMode": "REAL",
+            "sort": "epoch,DESC",
+            "maxResults": 1
+        } for ID in satIDs]
+        elsetTruthData = async_UDL_batch_query(UDL_token, "elset", params_list, dt)
+    # Parse TLEs into usable orbital elements
+    elsetTruthData["elset"] = elsetTruthData.apply(lambda row: parseTLE(row['line1'], row['line2']), axis=1)
+    
+    # Compute elapsed time for TLE query step
+    elset_elapsed_time = time.perf_counter() - sv_elapsed_time - obs_elapsed_time - start_time
     
     # Generate final dataset from observation data
     dataset = obsTruthData.copy()
@@ -710,10 +659,121 @@ def generate_dataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_
     # Collect and return all performance outputs
     performance_data = {
         "Observation Collection Time": obs_elapsed_time,
-        "Orbit Collection Time": orbit_elapsed_time, 
+        "State Vector Collection Time": sv_elapsed_time, 
+        "TLE Collection Time": elset_elapsed_time,
         "Total Runtime": total_elapsed_time,
         "Desired Satellite Count": requested_sats,
         "Satellites with Observations": obs_sats,
         "Observed Satellites with Orbit Information": orbit_sats}
     
-    return dataset, obsTruthData, orbitTruthData, satIDs, performance_data
+    return dataset, obsTruthData, stateTruthData, elsetTruthData, satIDs, performance_data
+
+def saveDataset(ref_obs,obs_data,ref_sv,ref_elset,output_path):
+    '''
+    Saves obtained data to a json file in the format:
+        TODO
+    
+    Args:
+        ref_obs (Pandas DataFrame): Dataframe of "truth" observations.
+        obs_data (Pandas DataFrame): Dataframe of decorrelated observations.
+        ref_sv (Pandas DataFrame): Dataframe of satellite state vector data.
+        ref_elset (Pandas DataFrame): Dataframe of satellite TLE data.
+        output_path (string): Relative save path for the file.
+        
+    Returns:
+        The json data saved.
+    '''
+    
+    # Avoid modifying in place
+    obs_data = obs_data.copy()
+    ref_obs = ref_obs.copy()
+    
+    # Serialize dataset
+    obs_data['obTime'] = obs_data['obTime'].astype(str)
+    obs_data_json = obs_data.to_dict(orient='records')
+    
+    # Split and serialize ref obs
+    ref_obs['obTime'] = ref_obs['obTime'].astype(str)
+    ref_obs_sorted = ref_obs.groupby('satNo')
+    ref_obs_list = {}
+    for k, g in ref_obs_sorted:
+        ref_obs_list[k] = g.to_dict(orient='records')
+    
+    # Set up and serialize orbital data
+    cols_sv = ['satNo', 'xpos', 'ypos', 'zpos', 'xvel', 'yvel', 'zvel', 'epoch','cov_matrix']
+    cols_elset = ['satNo', 'line1','line2']
+
+    orbit_data = pd.merge(
+        ref_sv[cols_sv],
+        ref_elset[cols_elset],
+        on='satNo'
+    )
+    
+    obs_ids = ref_obs.groupby('satNo')['id'].agg(list).to_dict()
+    orbit_data['groupedIds'] = orbit_data['satNo'].map(obs_ids)
+    orbit_data['groupedObs'] = orbit_data['satNo'].map(ref_obs_list)
+    
+    orbit_data['cov_matrix'] = [
+        json.dumps(arr.tolist()) for arr in orbit_data['cov_matrix'].values
+    ]
+    orbit_data['epoch'] = orbit_data['epoch'].astype(str)
+    
+    orbit_data_json = orbit_data.to_dict(orient='records')
+    
+    # Create and save output
+    output_json = {
+        'dataset_obs': obs_data_json,
+        'reference': orbit_data_json
+        }
+    
+    with open(output_path, 'w') as f:
+        json.dump(output_json, f, indent=2)
+    
+    return output_json
+
+def loadDataset(input_path):
+    '''
+    Loads dataset JSON into its original DataFrame components.
+
+    Args:
+        input_path (string): Path to JSON file.
+
+    Returns:
+        ref_obs (Pandas DataFrame): Dataframe of "truth" observations.
+        obs_data (Pandas DataFrame): Dataframe of decorrelated observations.
+        ref_sv (Pandas DataFrame): Dataframe of satellite state vector data.
+        ref_elset (Pandas DataFrame): Dataframe of satellite TLE data.
+    '''
+    with open(input_path, 'r') as f:
+        data = json.load(f)
+
+    # Reconstruct obs_data
+    obs_data = pd.DataFrame(data['dataset_obs'])
+    obs_data['obTime'] = pd.to_datetime(obs_data['obTime'])
+
+    # Reconstruct ref_obs from 'reference' field
+    reference = pd.DataFrame(data['reference'])
+
+    # Reconstruct ref_obs by flattening groupedObs
+    all_ref_obs = []
+    for _, row in reference.iterrows():
+        all_ref_obs.extend(row['groupedObs'])
+    ref_obs = pd.DataFrame(all_ref_obs)
+    ref_obs['obTime'] = pd.to_datetime(ref_obs['obTime'])
+
+    # Reconstruct ref_sv
+    ref_sv = reference[['satNo', 'xpos', 'ypos', 'zpos', 'xvel', 'yvel', 'zvel', 'epoch', 'cov_matrix']].copy()
+    ref_sv['epoch'] = pd.to_datetime(ref_sv['epoch'])
+    ref_sv['cov_matrix'] = ref_sv['cov_matrix'].apply(lambda x: np.array(json.loads(x)))
+
+    # Reconstruct ref_elset
+    ref_elset = reference[['satNo', 'line1', 'line2']].copy()
+
+    return ref_obs, obs_data, ref_sv, ref_elset
+
+    
+
+
+
+
+

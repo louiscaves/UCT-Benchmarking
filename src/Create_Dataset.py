@@ -15,6 +15,8 @@ import libraries.apiIntegration as apiI
 from libraries.unitConversion import unitConversion
 import libraries.dataManipulation as dataM
 
+from libraries.timerClass import Timer
+
 # import 
 
 # === Define Functions ===
@@ -31,11 +33,15 @@ import libraries.dataManipulation as dataM
 # Fix potential current working dir issues
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
+t = Timer()
+
+t.mark('Start')
+
 # Somehow select what kind of dataset user wants
 # TODO: For now, we're just using default data/calibration satellites
 satIDs = np.array([1328, 5398, 7646, 8820, 16908, 19751, 20026, 22195, 22314, 22824, 23613, 24876, 25544, 26360, 27566, 27944, 32711, 36508, 39070, 39086, 39504, 40730, 41240, 41335, 42915, 43476, 43477, 43873, 46826, 48859])
 
-timeframe = 1
+timeframe = 14
 timeunit = 'days'
 end_timestamp = 'now'
 
@@ -84,26 +90,43 @@ ESA_token = "ImUyZWM1M2ViLTRlM2UtNGYwYy05YjBkLTVkZGU2YTAxNzdjYyI.-lBJphYv0O3j0LT
     
 # Perform API call and obtain obs data, reference orbits, and decorrelated dataset
 # This function already handles intersection conflicts
-dataset, obsTruthData, orbitTruthData, satIDs, performance_info = apiI.generate_dataset(UDL_token, ESA_token, satIDs, timeframe, timeunit, endTime=end_timestamp)
-orbitTruthData = unitConversion(orbitTruthData)
+dataset, obsTruthData, svTruthData, elsetTruthData, satIDs, performance_info = apiI.generate_dataset(UDL_token, ESA_token, satIDs, timeframe, timeunit, endTime=end_timestamp)
+t.mark('Data Collection')
+svTruthData = unitConversion(svTruthData)
+t.mark('Unit Conversion')
 
 # Verify there's enough data for a full set
  # TODO
 
 # Downsample: if data had a greater number of real obs than data quality selection, remove some at random
 # TODO
+obsTruthData, dataset, err = dataM.increaseTrackDistance(obsTruthData,dataset,svTruthData,0.5,2)
+t.mark('Track Distance Increase')
+obsTruthData, dataset, err = dataM.lowerOrbitCoverage(obsTruthData, dataset, svTruthData, 0.75, 0.2)
+t.mark('Orbit Coverage Reduction')
 #obsTruthData, dataset = dataM.downsample(obsTruthData,dataset,0.25,0.7)
-#obsTruthData, dataset = dataM.lowerOrbitCoverage(obsTruthData, dataset, orbitTruthData, 0.25, 0.2)
-#obsTruthData, dataset = dataM.increaseTrackDistance(obsTruthData,dataset,orbitTruthData,0.25,2)
+obsTruthData, dataset = dataM.downsampleAbsolute(obsTruthData,dataset,0.25,20)
+t.mark('Agnostic Downsample')
 
 # Save all data as csv (input into blackbox)
 # Output is in UDL format for now
 '''
 Insert format once we make changes
 '''
-orbitTruthData['cov_matrix'] = orbitTruthData['cov_matrix'].apply(lambda arr: json.dumps(arr.tolist()))
-obsTruthData.to_csv("./data/ref_obs.csv", index=False)
-orbitTruthData.to_csv("./data/ref_orbits.csv", index=False)
-dataset.to_csv("./data/dataset.csv", index=False)
+tr, m = dataM.binTracks(obsTruthData, svTruthData)
+t.mark('Track Binning')
+
+output_json = apiI.saveDataset(obsTruthData, dataset, svTruthData, elsetTruthData, './data/output_dataset.json')
+t.mark('Save JSON')
+
+o, d, s, e = apiI.loadDataset('./data/output_dataset.json')
+t.mark('Load JSON')
+
+t.report()
+
+#svTruthData['cov_matrix'] = svTruthData['cov_matrix'].apply(lambda arr: json.dumps(arr.tolist()))
+#obsTruthData.to_csv("./data/ref_obs.csv", index=False)
+#svTruthData.to_csv("./data/ref_orbits.csv", index=False)
+#dataset.to_csv("./data/dataset.csv", index=False)
 
 # Send to UCTP...

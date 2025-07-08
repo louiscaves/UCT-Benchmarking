@@ -14,92 +14,121 @@ from libraries.orbitCoverage import orbitCoverage
 def binTracks(ref_obs, ref_sv):
     '''
     Bins a set of observations into pseudo "tracks" for TLE generation.
-    
+
     Args:
         ref_obs (Pandas DataFrame): Dataframe of observations to bin.
         ref_sv (Pandas DataFrame): Associated list of reference orbital state vectors.
-    
+
     Returns:
-        List: List of binned Dataframes in sat num, df tuple pairs.
+        List: List of binned Dataframes in (satNo, df) tuple pairs.
         Array: Track metrics - [total, kept, discarded, invalid]
     '''
-    mu = 3.986004418e5  # Gravitational parameter (km^3/s^2)
-    
-    metrics = [0, 0, 0, 0]
-    
+    mu = 3.986004418e5  # Standard gravitational parameter (km^3/s^2)
+    metrics = [0, 0, 0, 0]  # [total, kept, discarded, invalid]
+
     # --------------------------------------------------------------------
-    # Compute period of each satellite via classical mechanics
+    # Compute orbital periods for each satellite
     # --------------------------------------------------------------------
-    
-    # Sort the state vectors by satellite
-    first_orbit_states = ref_sv.sort_values(['satNo']).groupby('satNo', observed=True).first()
-    
+    # Use only the first state vector per satellite
+    first_sv = ref_sv.drop_duplicates('satNo', keep='first')
+
     # Extract position and velocity vectors
-    r_vecs = first_orbit_states[['xpos', 'ypos', 'zpos']].to_numpy()
-    v_vecs = first_orbit_states[['xvel', 'yvel', 'zvel']].to_numpy()
-    
-    # Compute norms of position and velocity vectors
+    r_vecs = first_sv[['xpos', 'ypos', 'zpos']].to_numpy()
+    v_vecs = first_sv[['xvel', 'yvel', 'zvel']].to_numpy()
+
+    # Compute magnitudes of r and v vectors
     r_norms = np.linalg.norm(r_vecs, axis=1)
     v_norms = np.linalg.norm(v_vecs, axis=1)
-    
-    # Compute semi-major axis (a) using vis-viva equation
+
+    # Semi-major axis from vis-viva equation
     a = 1 / ((2 / r_norms) - (v_norms**2 / mu))
-    
-    # Compute orbital period (in seconds), or NaN if orbit is unbound
+
+    # Orbital periods in seconds (NaN if hyperbolic/unbound)
     T = np.where(a > 0, 2 * np.pi * np.sqrt(a**3 / mu), np.nan)
-    
-    # Create a Series mapping satNo to its orbital period
-    periods = dict(zip(first_orbit_states.index, T))
-    
+
+    # Map satNo → period
+    periods = dict(zip(first_sv['satNo'], T))
+
     # --------------------------------------------------------------------
-    # Bin observations by object, sensor
+    # Create efficient group keys for binning observations
     # --------------------------------------------------------------------
-    
-    # Split into two DataFrames: with and without sensor listed
-    with_id = ref_obs[ref_obs['idSensor'].notna()]
-    without_id = ref_obs[ref_obs['idSensor'].isna()]
-    
-    grouped_with_id = with_id.groupby(['idSensor', 'satNo'])
-    # If no sensor, group by location
-    grouped_without_id = without_id.groupby(['senlat', 'senlon', 'senalt', 'satNo'])
-    
+    # Instead of modifying the original DataFrame in-place, track temporary columns
+    added_cols = ['grp_type', 'grp_key', 'grp_code']
+    ref_obs_wip = ref_obs  # Work directly to avoid full memory copy
+
+    # Determine if observations have a sensor ID or just location
+    sensor_mask = ref_obs_wip['idSensor'].notna()
+
+    # Mark grouping type: 'id' for sensor-based, 'loc' for location-based
+    ref_obs_wip['grp_type'] = np.where(sensor_mask, 'id', 'loc')
+
+    # Build fast, hashable group key as a string
+    ref_obs_wip['grp_key'] = np.where(
+        sensor_mask,
+        ref_obs_wip['idSensor'].astype(str) + '_' + ref_obs_wip['satNo'].astype(str),
+        ref_obs_wip['senlat'].astype(str) + '_' +
+        ref_obs_wip['senlon'].astype(str) + '_' +
+        ref_obs_wip['senalt'].astype(str) + '_' +
+        ref_obs_wip['satNo'].astype(str)
+    )
+
+    # Convert to categorical and use integer group codes for performance
+    ref_obs_wip['grp_key'] = ref_obs_wip['grp_key'].astype('category')
+    ref_obs_wip['grp_code'] = ref_obs_wip['grp_key'].cat.codes
+
+    # --------------------------------------------------------------------
+    # Group by generated group code
+    # --------------------------------------------------------------------
     bins = []
-    
-    # Record bins
-    for key, group in grouped_with_id:
-        if group.shape[0] >= 3:
-            bins.append((key[1],group))
-        else:
-            metrics[3] += 1
-    
-    for key, group in grouped_without_id:
-        if group.shape[0] >= 3:
-            bins.append((key[3],group))
-        else:
-            metrics[3] += 1
-            
+    grouped = ref_obs_wip.groupby('grp_code', sort=False)
+
+    for _, group in grouped:
+        if len(group) < 3:
+            metrics[3] += 1  # Too short to be a track
+            continue
+        sat = group['satNo'].iloc[0]
+        bins.append((sat, group))
+
     # --------------------------------------------------------------------
-    # Split tracks using period measurements
+    # Split each bin into tracks based on time gaps
     # --------------------------------------------------------------------
     tracks = []
-    
     for sat, obs in bins:
-        P = pd.Timedelta(seconds=0.9*periods[sat])
-        # Sort and compute time gaps
-        obs_sorted = obs.sort_values('obTime').reset_index(drop=True)
-        time_diffs = obs_sorted['obTime'].diff()
-        # Create group IDs: increment group every time there's a large gap
-        track_ids = (time_diffs > P).cumsum()
-        # Record tracks
-        for _, track in obs_sorted.groupby(track_ids):
+        # Get orbital period in seconds for this satellite
+        P = periods.get(sat)
+        if not P or not np.isfinite(P):
+            metrics[3] += 1  # No valid period
+            continue
+
+        # Define the time gap threshold (90% of orbital period)
+        threshold = pd.Timedelta(seconds=0.9 * P)
+
+        # Sort observations by time (stable sort)
+        obs_sorted = obs.sort_values('obTime', kind='mergesort')
+
+        # Compute time differences and identify large gaps
+        time_diffs = obs_sorted['obTime'].diff().gt(threshold)
+
+        # Use cumulative sum of large gaps to assign track IDs
+        track_ids = time_diffs.cumsum()
+
+        # Group into tracks and filter
+        for _, track in obs_sorted.groupby(track_ids, sort=False):
+            metrics[0] += 1  # total tracks
             if len(track) >= 3:
-                tracks.append((sat,track.reset_index(drop=True)))
-                metrics[1] += 1
+                metrics[1] += 1  # kept
+                tracks.append((sat, track.reset_index(drop=True)))
             else:
-                metrics[2] += 1
-            metrics[0] += 1
-        
+                metrics[2] += 1  # discarded (too short)
+
+    # --------------------------------------------------------------------
+    # Drop temporary columns to avoid modifying input
+    # --------------------------------------------------------------------
+    ref_obs.drop(columns=[col for col in added_cols if col in ref_obs.columns], inplace=True, errors='ignore')
+
     return tracks, metrics
+
+
 
 def generateTrackTLEs(ref_obs, ref_sv):
     pass
@@ -307,7 +336,7 @@ def lowerOrbitCoverage(ref_obs, dataset, ref_orbits, objp, coveragep, rand=None)
     
     # Return without change if already meets requirements
     if len(low_coverage_sats) >= required_low_coverage_sats:
-        return ref_obs, dataset
+        return ref_obs, dataset, 0
 
     # --------------------------------------------------------------------
     # Downsample to obtain required coverage
@@ -424,6 +453,7 @@ def increaseTrackDistance(ref_obs, dataset, ref_orbits, objp, trackp, rand=None)
 
     Outputs:
         ref_obs, dataset: Downsampled DataFrames.
+        err: Returns 1 if function failed, else 0.
     '''
     
     # Set seed if specified
@@ -500,67 +530,64 @@ def increaseTrackDistance(ref_obs, dataset, ref_orbits, objp, trackp, rand=None)
     num_to_prune = max(0, desired_num_wide - len(sufficient_sats))
     num_to_prune = min(num_to_prune, len(insufficient_sats))  # Don't exceed available sats
     
-    # Randomly select insufficient satellites to prune
-    if num_to_prune > 0:
-        sats_to_prune = set(rng.choice(list(insufficient_sats), size=num_to_prune, replace=False))
-    else:
-        sats_to_prune = set()
-    
-    # Combine the remaining insufficient and sufficient sats to skip pruning
-    sats_to_skip = (insufficient_sats - sats_to_prune) | sufficient_sats
-    
-    dropped_ids = []  # To collect the IDs of removed observations
-    
     # --------------------------------------------------------------------
     # Prune observations for selected satellites to widen gaps
     # --------------------------------------------------------------------
     
-    # Process each satellite group
-    grouped_obs = {sat: df for sat, df in ref_obs.groupby('satNo', observed=True)}
-    for sat, sat_df in grouped_obs.items():
-        if sat in sats_to_skip:
-            continue  # Skip sats already sufficient or not selected for pruning
-        # Get the target gap for this satellite
-        target_gap = gap_df.loc[sat, 'target_gap'] if sat in gap_df.index else np.nan
-        if pd.isna(target_gap) or len(sat_df) < 2:
-            continue  # Skip invalid or too small groups
+    dropped_ids = []  # To collect the IDs of removed observations
     
-        # Skip if satellite's total time span is already too short
+    # Process satellites dynamically until the desired number is met
+    grouped_obs = {sat: df for sat, df in ref_obs.groupby('satNo', observed=True)}
+    remaining_candidates = list(insufficient_sats)
+    successfully_pruned = set()
+    attempted_sats = set()
+    
+    while len(successfully_pruned) < num_to_prune:
+        if not remaining_candidates:
+            print("Warning: Could not achieve desired number of satellites with widened gaps. Returning original inputs.")
+            return ref_obs, dataset, 1
+    
+        # Pick a random satellite to try pruning
+        sat = rng.choice(remaining_candidates)
+        remaining_candidates.remove(sat)
+        attempted_sats.add(sat)
+        sat_df = grouped_obs[sat]
+    
+        # Get the target gap
+        target_gap = gap_df.loc[sat, 'target_gap'] if sat in gap_df.index else pd.NaT
+        if pd.isna(target_gap) or len(sat_df) < 2:
+            continue
+    
         total_span = sat_df['obTime'].max() - sat_df['obTime'].min()
         if total_span < target_gap:
             continue
     
-        # Sort satellite's observations by time
         sorted_df = sat_df.sort_values('obTime').reset_index()
-    
-        # Find the index of the largest time gap
         sorted_df['time_diff'] = sorted_df['obTime'].diff()
         max_gap_idx = sorted_df['time_diff'].idxmax()
     
-        # Skip if the largest gap already meets the target
-        if pd.isna(max_gap_idx := max_gap_idx) or sorted_df.loc[max_gap_idx, 'time_diff'] >= target_gap:
+        if pd.isna(max_gap_idx) or sorted_df.loc[max_gap_idx, 'time_diff'] >= target_gap:
             continue
     
-        # Define the initial bounding observations for the current largest gap
         gap_end_pos = max_gap_idx
         gap_start_pos = gap_end_pos - 1
     
+        if gap_start_pos < 0 or gap_end_pos >= len(sorted_df):
+            continue
+    
         t_start = sorted_df.at[gap_start_pos, 'obTime']
         t_end = sorted_df.at[gap_end_pos, 'obTime']
-    
-        # Initialize pointers to expand the gap
         left = gap_start_pos
         right = gap_end_pos
+        sat_dropped_ids = []
     
-        # Expand gap by dropping observations on either side until the target is met
         while (left >= 0 or right < len(sorted_df)) and (t_end - t_start < target_gap):
             can_drop_left = left > 0
             can_drop_right = right < len(sorted_df) - 1
     
             if not can_drop_left and not can_drop_right:
-                break  # No more points to drop
+                break
     
-            # Compute hypothetical new gaps if dropping left or right
             left_delta = (
                 sorted_df.at[right, 'obTime'] - sorted_df.at[left - 1, 'obTime']
                 if can_drop_left else pd.Timedelta(0)
@@ -570,18 +597,21 @@ def increaseTrackDistance(ref_obs, dataset, ref_orbits, objp, trackp, rand=None)
                 if can_drop_right else pd.Timedelta(0)
             )
     
-            # Drop the point that results in the larger gap
             if right_delta >= left_delta and can_drop_right:
-                dropped_ids.append(sorted_df.at[right, 'id'])
+                sat_dropped_ids.append(sorted_df.at[right, 'id'])
                 right += 1
             elif can_drop_left:
-                dropped_ids.append(sorted_df.at[left, 'id'])
+                sat_dropped_ids.append(sorted_df.at[left, 'id'])
                 left -= 1
     
-            # Update the bounds of the widened gap
             t_start = sorted_df.at[left, 'obTime']
             t_end = sorted_df.at[right, 'obTime']
     
+        # Confirm success
+        if (t_end - t_start) >= target_gap:
+            dropped_ids.extend(sat_dropped_ids)
+            successfully_pruned.add(sat)
+
     # --------------------------------------------------------------------
     # Remove pruned observations from ref_obs and dataset
     # --------------------------------------------------------------------
@@ -597,6 +627,5 @@ def increaseTrackDistance(ref_obs, dataset, ref_orbits, objp, trackp, rand=None)
     mask_dataset = ~dataset['id'].map(dropped_id_set.__contains__)
     dataset = dataset.loc[mask_dataset]
     
-    return ref_obs, dataset
-
+    return ref_obs, dataset, 0
 

@@ -730,10 +730,47 @@ def saveDataset(ref_obs,obs_data,ref_sv,ref_elset,output_path):
         json.dump(output_json, f, indent=2)
     
     return output_json
-    
-    
-    
-    
+
+def loadDataset(input_path):
+    '''
+    Loads dataset JSON into its original DataFrame components.
+
+    Args:
+        input_path (string): Path to JSON file.
+
+    Returns:
+        ref_obs (Pandas DataFrame): Dataframe of "truth" observations.
+        obs_data (Pandas DataFrame): Dataframe of decorrelated observations.
+        ref_sv (Pandas DataFrame): Dataframe of satellite state vector data.
+        ref_elset (Pandas DataFrame): Dataframe of satellite TLE data.
+    '''
+    with open(input_path, 'r') as f:
+        data = json.load(f)
+
+    # Reconstruct obs_data
+    obs_data = pd.DataFrame(data['dataset_obs'])
+    obs_data['obTime'] = pd.to_datetime(obs_data['obTime'])
+
+    # Reconstruct ref_obs from 'reference' field
+    reference = pd.DataFrame(data['reference'])
+
+    # Reconstruct ref_obs by flattening groupedObs
+    all_ref_obs = []
+    for _, row in reference.iterrows():
+        all_ref_obs.extend(row['groupedObs'])
+    ref_obs = pd.DataFrame(all_ref_obs)
+    ref_obs['obTime'] = pd.to_datetime(ref_obs['obTime'])
+
+    # Reconstruct ref_sv
+    ref_sv = reference[['satNo', 'xpos', 'ypos', 'zpos', 'xvel', 'yvel', 'zvel', 'epoch', 'cov_matrix']].copy()
+    ref_sv['epoch'] = pd.to_datetime(ref_sv['epoch'])
+    ref_sv['cov_matrix'] = ref_sv['cov_matrix'].apply(lambda x: np.array(json.loads(x)))
+
+    # Reconstruct ref_elset
+    ref_elset = reference[['satNo', 'line1', 'line2']].copy()
+
+    return ref_obs, obs_data, ref_sv, ref_elset
+
     
 
 

@@ -104,7 +104,8 @@ obsTruthData, dataset, err = dataM.increaseTrackDistance(obsTruthData,dataset,sv
 t.mark('Track Distance Increase')
 obsTruthData, dataset, err = dataM.lowerOrbitCoverage(obsTruthData, dataset, svTruthData, 0.75, 0.2)
 t.mark('Orbit Coverage Reduction')
-obsTruthData, dataset = dataM.downsample(obsTruthData,dataset,0.25,0.7)
+#obsTruthData, dataset = dataM.downsample(obsTruthData,dataset,0.25,0.7)
+obsTruthData, dataset = dataM.downsampleAbsolute(obsTruthData,dataset,0.25,20)
 t.mark('Agnostic Downsample')
 
 # Save all data as csv (input into blackbox)

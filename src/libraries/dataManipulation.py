@@ -197,6 +197,94 @@ def downsample(ref_obs, dataset, objp, samplep, chosen_sats=None, bins=10, rand=
     ref_obs = ref_obs.drop('time_bin', axis=1)
     return ref_obs, dataset
 
+def downsampleAbsolute(ref_obs, dataset, objp, obs_max, chosen_sats=None, bins=10, rand=None):
+    '''
+    Downsamples data to a maximum obs count.
+
+    Args:
+        ref_obs (Pandas DataFrame): Dataframe of reference observations.
+        dataset (Pandas DataFrame): Associated dataframe of decorrelated observations.
+        objp (float): Percentage of objects to downsample.
+        obs_max (int): Max observation count for the chosen objects.
+        bins (int): Number of bins for time downsampling. Defaults to 10.
+        chosen_sats (List): List of satellites to consider for downsampling. Defaults to None.
+        rand (float): Random seed for reproducibility. Defaults to None.
+
+    Outputs:
+        ref_obs, dataset: Downsampled DataFrames.
+    '''
+
+    # Set seed if specified
+    if rand is not None:
+        np.random.seed(rand)
+        rng = np.random.default_rng(rand)
+    else:
+        rng = np.random.default_rng()
+
+    # Select target satellites
+    all_satIDs = ref_obs["satNo"].dropna().unique()
+    if chosen_sats is not None:
+        satIDs = np.array([sat for sat in all_satIDs if sat in set(chosen_sats)])
+    else:
+        satIDs = all_satIDs
+        
+    # Add temp time binnings
+    ref_obs['time_bin'] = pd.qcut(ref_obs["obTime"], q=bins, duplicates='drop')
+
+    # Sort obs for performance
+    grouped_obs = {sat: df for sat, df in ref_obs.groupby('satNo', observed=True)}
+
+    # Determine which sats already meet obs_max
+    already_low_sats = [sat for sat in satIDs if len(grouped_obs.get(sat, [])) <= obs_max]
+    remaining_sats = [sat for sat in satIDs if len(grouped_obs.get(sat, [])) > obs_max]
+
+    # Compute how many total we need
+    total_target = int(np.ceil(objp * len(satIDs)))
+    remaining_needed = max(0, total_target - len(already_low_sats))
+
+    # Select remaining sats randomly
+    sampled_sats = list(rng.choice(remaining_sats, size=remaining_needed, replace=False))
+    sampled_satID_set = set(sampled_sats + already_low_sats)
+
+    # Downsample
+    keep_obs = []
+    removed_ids = []
+    for sat, sat_df in grouped_obs.items():
+        if sat in sampled_satID_set and len(sat_df) > obs_max:
+            # Group by (satNo, time_bin)
+            binned = sat_df.groupby('time_bin', group_keys=False, observed=True)
+
+            # Determine how many obs to keep per bin (initial even split)
+            n_bins = binned.ngroups
+            base_per_bin = obs_max // n_bins
+            remainder = obs_max % n_bins
+
+            # Prepare samples from each bin
+            sampled_groups = []
+            for i, (name, group) in enumerate(binned):
+                k = base_per_bin + (1 if i < remainder else 0)
+                k = min(k, len(group))
+                sampled_groups.append(group.sample(n=k, random_state=rand))
+
+            sampled = pd.concat(sampled_groups)
+            keep_obs.append(sampled)
+
+            removed_idx = sat_df.index.difference(sampled.index)
+            removed_ids.extend(sat_df.loc[removed_idx, 'id'].tolist())
+        else:
+            keep_obs.append(sat_df)
+
+    ref_obs = pd.concat(keep_obs).reset_index(drop=True)
+
+    # Remove same obs from dataset
+    dataset = dataset.loc[~dataset['id'].map(set(removed_ids).__contains__)]
+
+    # Remove sample column
+    ref_obs = ref_obs.drop('time_bin', axis=1)
+
+    return ref_obs, dataset
+
+
 def _orbElems(ref_orbits):
     mu = 3.986004418e5  # Gravitational parameter (km^3/s^2)
     

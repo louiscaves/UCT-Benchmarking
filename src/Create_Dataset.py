@@ -102,6 +102,9 @@ svTruthData = unitConversion(svTruthData)
 Insert format once we make changes
 '''
 output_json = apiI.saveDataset(obsTruthData, dataset, svTruthData, elsetTruthData, './data/output_dataset.json')
+
+o, d, s, e = apiI.loadDataset('./data/output_dataset.json')
+
 #svTruthData['cov_matrix'] = svTruthData['cov_matrix'].apply(lambda arr: json.dumps(arr.tolist()))
 #obsTruthData.to_csv("./data/ref_obs.csv", index=False)
 #svTruthData.to_csv("./data/ref_orbits.csv", index=False)

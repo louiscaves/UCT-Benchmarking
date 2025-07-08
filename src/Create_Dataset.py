@@ -101,6 +101,8 @@ svTruthData = unitConversion(svTruthData)
 '''
 Insert format once we make changes
 '''
+t, m = dataM.binTracks(obsTruthData, svTruthData)
+
 output_json = apiI.saveDataset(obsTruthData, dataset, svTruthData, elsetTruthData, './data/output_dataset.json')
 
 o, d, s, e = apiI.loadDataset('./data/output_dataset.json')

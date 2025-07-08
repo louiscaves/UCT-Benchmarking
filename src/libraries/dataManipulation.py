@@ -133,7 +133,7 @@ def binTracks(ref_obs, ref_sv):
 def generateTrackTLEs(ref_obs, ref_sv):
     pass
 
-def downsample(ref_obs, dataset, objp, samplep, bins=10, rand=None):
+def downsample(ref_obs, dataset, objp, samplep, chosen_sats=None, bins=10, rand=None):
     '''
     Downsamples data by a set percentage.
 
@@ -143,6 +143,7 @@ def downsample(ref_obs, dataset, objp, samplep, bins=10, rand=None):
         objp (float) Percentage of objects to downsample.
         samplep (float): Downsample percentage (1.0: no downsampling, 0.0: remove all data).
         bins (int): Number of bins for time downsampling. Defaults to 10.
+        chosen_sats (List): List of satellites to consider for downsampling. Defaults to None, which allows sat-agnostic downsampling.
         rand (float): Random seed for reproducability. Defaults to None.
 
     Outputs:
@@ -157,7 +158,11 @@ def downsample(ref_obs, dataset, objp, samplep, bins=10, rand=None):
         rng = np.random.default_rng()
 
     # Select sats to downsample
-    satIDs = ref_obs["satNo"].dropna().unique()
+    all_satIDs = ref_obs["satNo"].dropna().unique()
+    if chosen_sats is not None:
+        satIDs = np.array([sat for sat in all_satIDs if sat in set(chosen_sats)])
+    else:
+        satIDs = all_satIDs
     sampled_satIDs = rng.choice(
         satIDs, size=int(len(satIDs)*objp), replace=False)
     sampled_satID_set = set(sampled_satIDs)  # Faster lookup
@@ -279,7 +284,7 @@ def _full_polygon_area(points) -> float:
         for i in range(len(points))
     ))
 
-def lowerOrbitCoverage(ref_obs, dataset, ref_orbits, objp, coveragep, rand=None):
+def lowerOrbitCoverage(ref_obs, dataset, ref_orbits, objp, coveragep, chosen_sats = None, rand=None):
     '''
     Reduces orbital coverage to a set percentage.
 
@@ -289,6 +294,7 @@ def lowerOrbitCoverage(ref_obs, dataset, ref_orbits, objp, coveragep, rand=None)
         ref_orbits (Pandas DataFrame): Associated dataframe of orbit state vectors.
         objp (float) Percentage of objects which should contain low-coverage orbits.
         coveragep (float): Max orbital coverage for the chosen objects.
+        chosen_sats (List): List of satellites to consider for coverage downsampling. Defaults to None, which allows sat-agnostic downsampling.
         rand (float): Random seed for reproducability. Defaults to None.
 
     Outputs:
@@ -313,6 +319,9 @@ def lowerOrbitCoverage(ref_obs, dataset, ref_orbits, objp, coveragep, rand=None)
     # Pre-group ref_obs by satNo
     grouped_obs = {sat: df for sat, df in ref_obs.groupby('satNo', observed=True)}
     satIDs = list(grouped_obs.keys())
+    if chosen_sats is not None:
+        chosen_sats = set(chosen_sats)
+        satIDs = [sat for sat in satIDs if sat in chosen_sats]
     
     # Compute initial coverage and store points
     coverages = {}
@@ -439,7 +448,7 @@ def lowerOrbitCoverage(ref_obs, dataset, ref_orbits, objp, coveragep, rand=None)
     
     return ref_obs, dataset, 0
 
-def increaseTrackDistance(ref_obs, dataset, ref_orbits, objp, trackp, rand=None):
+def increaseTrackDistance(ref_obs, dataset, ref_orbits, objp, trackp, chosen_sats=None, rand=None):
     '''
     Inceases gaps between tracks to obtain a minimum gap.
 
@@ -449,6 +458,7 @@ def increaseTrackDistance(ref_obs, dataset, ref_orbits, objp, trackp, rand=None)
         ref_orbits (Pandas DataFrame): Associated dataframe of orbit state vectors.
         objp (float) Percentage of objects which should contain a long period gap.
         trackp (float): Desired gap size (in percentage of period).
+        chosen_sats (List): List of satellites to consider for track downsampling. Defaults to None, which allows sat-agnostic downsampling.
         rand (float): Random seed for reproducability. Defaults to None.
 
     Outputs:
@@ -517,6 +527,9 @@ def increaseTrackDistance(ref_obs, dataset, ref_orbits, objp, trackp, rand=None)
     # --------------------------------------------------------------------
     # Select satellites that need pruning to meet desired percentage (objp)
     # --------------------------------------------------------------------
+    if chosen_sats is not None:
+        chosen_sats = set(chosen_sats)
+        gap_df = gap_df.loc[gap_df.index.intersection(chosen_sats)]
     
     # Satellites with/without sufficient observation gaps
     sufficient_sats = set(gap_df[gap_df['sufficient_gap']].index)

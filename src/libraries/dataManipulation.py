@@ -20,7 +20,7 @@ def binTracks(ref_obs, ref_sv):
         ref_sv (Pandas DataFrame): Associated list of reference orbital state vectors.
 
     Returns:
-        List: List of binned Dataframes in (satNo, df) tuple pairs.
+        List: List of binned Dataframes in (satNo, period in sec, df) tuple pairs.
         Array: Track metrics - [total, kept, discarded, invalid]
     '''
     mu = 3.986004418e5  # Standard gravitational parameter (km^3/s^2)
@@ -117,7 +117,7 @@ def binTracks(ref_obs, ref_sv):
             metrics[0] += 1  # total tracks
             if len(track) >= 3:
                 metrics[1] += 1  # kept
-                tracks.append((sat, track.reset_index(drop=True)))
+                tracks.append((sat, P, track.reset_index(drop=True)))
             else:
                 metrics[2] += 1  # discarded (too short)
 

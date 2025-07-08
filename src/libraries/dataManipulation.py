@@ -11,16 +11,50 @@ import heapq
 
 from libraries.orbitCoverage import orbitCoverage
 
-def binTracks(ref_obs):
+def binTracks(ref_obs, ref_sv):
     '''
     Bins a set of observations into pseudo "tracks" for TLE generation.
     
     Args:
         ref_obs (Pandas DataFrame): Dataframe of observations to bin.
+        ref_sv (Pandas DataFrame): Associated list of reference orbital state vectors.
     
     Returns:
         List: List of binned Dataframes in sat num, df tuple pairs.
+        Array: Track metrics - [total, kept, discarded, invalid]
     '''
+    mu = 3.986004418e5  # Gravitational parameter (km^3/s^2)
+    
+    metrics = [0, 0, 0, 0]
+    
+    # --------------------------------------------------------------------
+    # Compute period of each satellite via classical mechanics
+    # --------------------------------------------------------------------
+    
+    # Sort the state vectors by satellite
+    first_orbit_states = ref_sv.sort_values(['satNo']).groupby('satNo', observed=True).first()
+    
+    # Extract position and velocity vectors
+    r_vecs = first_orbit_states[['xpos', 'ypos', 'zpos']].to_numpy()
+    v_vecs = first_orbit_states[['xvel', 'yvel', 'zvel']].to_numpy()
+    
+    # Compute norms of position and velocity vectors
+    r_norms = np.linalg.norm(r_vecs, axis=1)
+    v_norms = np.linalg.norm(v_vecs, axis=1)
+    
+    # Compute semi-major axis (a) using vis-viva equation
+    a = 1 / ((2 / r_norms) - (v_norms**2 / mu))
+    
+    # Compute orbital period (in seconds), or NaN if orbit is unbound
+    T = np.where(a > 0, 2 * np.pi * np.sqrt(a**3 / mu), np.nan)
+    
+    # Create a Series mapping satNo to its orbital period
+    periods = dict(zip(first_orbit_states.index, T))
+    
+    # --------------------------------------------------------------------
+    # Bin observations by object, sensor
+    # --------------------------------------------------------------------
+    
     # Split into two DataFrames: with and without sensor listed
     with_id = ref_obs[ref_obs['idSensor'].notna()]
     without_id = ref_obs[ref_obs['idSensor'].isna()]
@@ -31,17 +65,43 @@ def binTracks(ref_obs):
     
     bins = []
     
+    # Record bins
     for key, group in grouped_with_id:
         if group.shape[0] >= 3:
             bins.append((key[1],group))
+        else:
+            metrics[3] += 1
     
     for key, group in grouped_without_id:
         if group.shape[0] >= 3:
             bins.append((key[3],group))
+        else:
+            metrics[3] += 1
+            
+    # --------------------------------------------------------------------
+    # Split tracks using period measurements
+    # --------------------------------------------------------------------
+    tracks = []
+    
+    for sat, obs in bins:
+        P = pd.Timedelta(seconds=0.9*periods[sat])
+        # Sort and compute time gaps
+        obs_sorted = obs.sort_values('obTime').reset_index(drop=True)
+        time_diffs = obs_sorted['obTime'].diff()
+        # Create group IDs: increment group every time there's a large gap
+        track_ids = (time_diffs > P).cumsum()
+        # Record tracks
+        for _, track in obs_sorted.groupby(track_ids):
+            if len(track) >= 3:
+                tracks.append((sat,track.reset_index(drop=True)))
+                metrics[1] += 1
+            else:
+                metrics[2] += 1
+            metrics[0] += 1
         
-    return bins
+    return tracks, metrics
 
-def generateTrackTLEs(ref_obs):
+def generateTrackTLEs(ref_obs, ref_sv):
     pass
 
 def downsample(ref_obs, dataset, objp, samplep, bins=10, rand=None):

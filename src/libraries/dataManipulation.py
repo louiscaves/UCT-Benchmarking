@@ -264,6 +264,7 @@ def lowerOrbitCoverage(ref_obs, dataset, ref_orbits, objp, coveragep, rand=None)
 
     Outputs:
         ref_obs, dataset: Downsampled DataFrames.
+        err: Returns 1 if function failed, else 0.
     '''
     
     # Set seed if specified
@@ -312,82 +313,90 @@ def lowerOrbitCoverage(ref_obs, dataset, ref_orbits, objp, coveragep, rand=None)
     # Downsample to obtain required coverage
     # --------------------------------------------------------------------
     
-    sats_to_prune = rng.choice(list(high_coverage_sats), size=required_low_coverage_sats - len(low_coverage_sats), replace=False)
-    
+    # Track successfully pruned satellites
+    successfully_pruned = set()
+    attempted_sats = set()
     dropped_ids = []
     
-    for sat, sat_df in grouped_obs.items():
-        if sat in sats_to_prune:
-            # Downsample (if possible)
-            max_area = (np.pi*orb_elems.get(sat)['Semi-Major Axis']**2)
-            n = len(points[sat]) # #of obs
-            
-            # Convert to list of dicts for fast access
-            point_list = points[sat].to_dict('records')
-            
-            # Build doubly linked list for heap computation
-            nodes = [
-                {
-                    'point': pt,
-                    'index': i,
-                    'prev': (i - 1) % n,
-                    'next': (i + 1) % n
-                }
-                for i, pt in enumerate(point_list)
-            ]
-            removed = [False] * n
-            heap = []  # Max heap of (-area, index)
-            
-            # Push area computations of triangles to heap
-            def _push(i):
-                if removed[i] or removed[nodes[i]['prev']] or removed[nodes[i]['next']]:
-                    return
-                a = nodes[nodes[i]['prev']]['point']
-                b = nodes[i]['point']
-                c = nodes[nodes[i]['next']]['point']
-                area = _triangle_area(a, b, c)
-                heapq.heappush(heap, (-area, i))
-
-            for i in range(n):
-                _push(i)
-                
-            # Iteratively remove largest area through triangles
-            remaining = n
-            total_removed = 0
-            area = _full_polygon_area(point_list)
-            current_dropped = []
-            
-            while area > coveragep*max_area and remaining > 3:
-                # Grab largest area reduction
-                while heap:
-                    neg_area, i = heapq.heappop(heap)
-                    if not removed[i]:
-                        break
-                else:
-                    break  # No more valid removals
-
-                # Remove observation from heap set
-                area_loss = -neg_area
-                area -= area_loss
-                removed[i] = True
-                current_dropped.append(nodes[i]['point']['id'])
-                total_removed += 1
-                remaining -= 1
-
-                pi = nodes[i]['prev']
-                ni = nodes[i]['next']
-                nodes[pi]['next'] = ni
-                nodes[ni]['prev'] = pi
-
-                _push(pi)
-                _push(ni)
-
-            # Only return results if reduction was complete
-            if area > coveragep*max_area and remaining < 3:
-                current_dropped = []
-            
-            dropped_ids.extend(current_dropped)
+    # Work with a mutable list of remaining high coverage satellites
+    remaining_candidates = list(high_coverage_sats)
     
+    while len(successfully_pruned) < required_low_coverage_sats - len(low_coverage_sats):
+        if not remaining_candidates:
+            print("Warning: Could not meet desired coverage reduction. Returning original inputs.")
+            return ref_obs, dataset, 1
+    
+        # Randomly select a satellite that hasn’t been tried yet
+        sat = rng.choice(remaining_candidates)
+        remaining_candidates.remove(sat)
+        attempted_sats.add(sat)
+    
+        sat_df = grouped_obs[sat]
+        if points[sat] is None or len(points[sat]) < 3:
+            continue  # skip unusable satellites
+    
+        max_area = (np.pi * orb_elems[sat]['Semi-Major Axis'] ** 2)
+        n = len(points[sat])
+        point_list = points[sat].to_dict('records')
+    
+        # Build doubly linked list
+        nodes = [
+            {
+                'point': pt,
+                'index': i,
+                'prev': (i - 1) % n,
+                'next': (i + 1) % n
+            }
+            for i, pt in enumerate(point_list)
+        ]
+        removed = [False] * n
+        heap = []
+    
+        def _push(i):
+            if removed[i] or removed[nodes[i]['prev']] or removed[nodes[i]['next']]:
+                return
+            a = nodes[nodes[i]['prev']]['point']
+            b = nodes[i]['point']
+            c = nodes[nodes[i]['next']]['point']
+            area = _triangle_area(a, b, c)
+            heapq.heappush(heap, (-area, i))
+    
+        for i in range(n):
+            _push(i)
+    
+        remaining = n
+        total_removed = 0
+        area = _full_polygon_area(point_list)
+        current_dropped = []
+    
+        while area > coveragep * max_area and remaining > 3:
+            while heap:
+                neg_area, i = heapq.heappop(heap)
+                if not removed[i]:
+                    break
+            else:
+                break
+    
+            area_loss = -neg_area
+            area -= area_loss
+            removed[i] = True
+            current_dropped.append(nodes[i]['point']['id'])
+            total_removed += 1
+            remaining -= 1
+    
+            pi = nodes[i]['prev']
+            ni = nodes[i]['next']
+            nodes[pi]['next'] = ni
+            nodes[ni]['prev'] = pi
+    
+            _push(pi)
+            _push(ni)
+    
+        if area <= coveragep * max_area and remaining >= 3:
+            dropped_ids.extend(current_dropped)
+            successfully_pruned.add(sat)
+        # else: failure to reduce — try another satellite
+      
     # Use set for fast membership testing
     dropped_id_set = set(dropped_ids)
     
@@ -399,7 +408,7 @@ def lowerOrbitCoverage(ref_obs, dataset, ref_orbits, objp, coveragep, rand=None)
     mask_dataset = ~dataset['id'].map(dropped_id_set.__contains__)
     dataset = dataset.loc[mask_dataset]
     
-    return ref_obs, dataset
+    return ref_obs, dataset, 0
 
 def increaseTrackDistance(ref_obs, dataset, ref_orbits, objp, trackp, rand=None):
     '''

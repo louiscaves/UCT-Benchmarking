@@ -93,7 +93,7 @@ svTruthData = unitConversion(svTruthData)
 # Downsample: if data had a greater number of real obs than data quality selection, remove some at random
 # TODO
 #obsTruthData, dataset = dataM.downsample(obsTruthData,dataset,0.25,0.7)
-#obsTruthData, dataset = dataM.lowerOrbitCoverage(obsTruthData, dataset, orbitTruthData, 0.25, 0.2)
+#obsTruthData, dataset, err = dataM.lowerOrbitCoverage(obsTruthData, dataset, svTruthData, 0.25, 0.2)
 #obsTruthData, dataset = dataM.increaseTrackDistance(obsTruthData,dataset,orbitTruthData,0.25,2)
 
 # Save all data as csv (input into blackbox)

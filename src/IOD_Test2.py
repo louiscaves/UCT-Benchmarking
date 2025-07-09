@@ -58,7 +58,14 @@ ref_sv['epoch'] = pd.to_datetime(ref_sv['epoch'] )
 df = pd.read_csv('./data/ref_obs.csv')
 
 
-binned = binTracks(ref_obs, ref_sv)
+binned, _ = binTracks(ref_obs, ref_sv)
+
+
+for i in range(len(binned)):
+    satno = binned[i][0]
+    period = binned[i][1]
+    dataframe = binned[i][2]
+
 
 # Get the first, middle, and end of Observation window
 obs_num= list(range(15,45))
@@ -160,7 +167,7 @@ print(keplerElements)
 
 ###################### COMAPRE RESULTS WITH UDL
 
-data = pd.read_csv('ref_orbits.csv')
+data = pd.read_csv('./data/ref_orbits.csv')
 Truth_position = Vector3D(float(data.at[0,'xpos'] * 1000), float(data.at[0,'ypos'] * 1000), float(data.at[0,'zpos'] * 1000))
 Truth_velocity = Vector3D(float(data.at[0,'xvel'] * 1000), float(data.at[0,'yvel'] * 1000), float(data.at[0,'zvel'] * 1000))
 truth_pv = PVCoordinates(Truth_position, Truth_velocity)

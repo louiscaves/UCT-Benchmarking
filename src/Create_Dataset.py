@@ -17,6 +17,8 @@ import libraries.dataManipulation as dataM
 
 from libraries.timerClass import Timer
 
+
+from libraries.TLEGeneration import TLEGeneration
 # import 
 
 # === Define Functions ===
@@ -41,7 +43,7 @@ t.mark('Start')
 # TODO: For now, we're just using default data/calibration satellites
 satIDs = np.array([1328, 5398, 7646, 8820, 16908, 19751, 20026, 22195, 22314, 22824, 23613, 24876, 25544, 26360, 27566, 27944, 32711, 36508, 39070, 39086, 39504, 40730, 41240, 41335, 42915, 43476, 43477, 43873, 46826, 48859])
 
-timeframe = 14
+timeframe = 1
 timeunit = 'days'
 end_timestamp = 'now'
 
@@ -94,6 +96,9 @@ dataset, obsTruthData, svTruthData, elsetTruthData, satIDs, performance_info = a
 t.mark('Data Collection')
 svTruthData = unitConversion(svTruthData)
 t.mark('Unit Conversion')
+
+TLETruthData = TLEGeneration(obsTruthData, svTruthData)
+t.mark('TLE Generation')
 
 # Verify there's enough data for a full set
  # TODO

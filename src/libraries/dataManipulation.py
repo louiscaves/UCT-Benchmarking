@@ -194,13 +194,14 @@ def downsample(ref_obs, dataset, objp, samplep, chosen_sats=None, bins=10, rand=
     return ref_obs, dataset
 """
 
-def _downsampleAbsolute(ref_obs, dataset, objp, obs_max, rand, rng, chosen_sats=None, bins=10):
+def _downsampleAbsolute(ref_obs, dataset, ref_orbits, objp, obs_max, rand, rng, chosen_sats=None, bins=10):
     '''
     Downsamples data to a maximum obs count.
 
     Args:
         ref_obs (Pandas DataFrame): Dataframe of reference observations.
         dataset (Pandas DataFrame): Associated dataframe of decorrelated observations.
+        ref_orbits (Pandas DataFrame): Associated dataframe of orbit state vectors.
         objp (float): Percentage of objects to downsample.
         obs_max (int): Max observation count for the chosen objects.
         rand, rng (float): Random seed for reproducibility.
@@ -210,6 +211,9 @@ def _downsampleAbsolute(ref_obs, dataset, objp, obs_max, rand, rng, chosen_sats=
     Outputs:
         ref_obs, dataset: Downsampled DataFrames.
     '''
+    
+    orb_elems = _orbElems(ref_orbits)
+    orbital_periods = {sat: elems['Period'] for sat, elems in orb_elems.items() if np.isfinite(elems['Period'])}
 
     # Select target satellites
     all_satIDs = ref_obs["satNo"].dropna().unique()
@@ -234,7 +238,19 @@ def _downsampleAbsolute(ref_obs, dataset, objp, obs_max, rand, rng, chosen_sats=
 
     # Select remaining sats randomly
     sampled_sats = list(rng.choice(remaining_sats, size=remaining_needed, replace=False))
-    sampled_satID_set = set(sampled_sats + already_low_sats)
+    sampled_satID_set = set(sampled_sats + already_low_sats)    
+    
+    def safe_sample(group, k, period_sec, relax=False):
+        if k >= len(group):
+            return group
+        if relax:
+            return group.sample(n=k, random_state=rand)
+        time_sorted = group.sort_values('obTime')
+        thresh = pd.Timedelta(seconds=0.1 * period_sec)
+        diffs = time_sorted['obTime'].diff().abs().fillna(pd.Timedelta(seconds=0))
+        dense = 1 / diffs.clip(lower=thresh).dt.total_seconds()
+        prob = dense / dense.sum()
+        return time_sorted.sample(n=k, weights=prob, random_state=rand)
 
     # Downsample
     keep_obs = []
@@ -254,7 +270,11 @@ def _downsampleAbsolute(ref_obs, dataset, objp, obs_max, rand, rng, chosen_sats=
             for i, (name, group) in enumerate(binned):
                 k = base_per_bin + (1 if i < remainder else 0)
                 k = min(k, len(group))
-                sampled_groups.append(group.sample(n=k, random_state=rand))
+                period_sec = orbital_periods.get(sat, 5400)
+                sample = safe_sample(group, k, period_sec)
+                if len(sample) < k:
+                    sample = safe_sample(group, k, period_sec, relax=True)
+                sampled_groups.append(sample)
 
             sampled = pd.concat(sampled_groups)
             keep_obs.append(sampled)
@@ -427,7 +447,6 @@ def _lowerOrbitCoverage(ref_obs, dataset, ref_orbits, objp, coveragep, rng, chos
     
     # Track successfully pruned satellites
     successfully_pruned = set()
-    attempted_sats = set()
     dropped_ids = []
     
     # Work with a mutable list of remaining high coverage satellites
@@ -441,7 +460,6 @@ def _lowerOrbitCoverage(ref_obs, dataset, ref_orbits, objp, coveragep, rng, chos
         # Randomly select a satellite that hasn’t been tried yet
         sat = rng.choice(remaining_candidates)
         remaining_candidates.remove(sat)
-        attempted_sats.add(sat)
     
         sat_df = grouped_obs[sat]
         if points[sat] is None or len(points[sat]) < 3:
@@ -463,6 +481,10 @@ def _lowerOrbitCoverage(ref_obs, dataset, ref_orbits, objp, coveragep, rng, chos
         ]
         removed = [False] * n
         heap = []
+        
+        sat_period = orb_elems[sat]['Period']
+        gap_thresh = pd.Timedelta(seconds=0.1 * sat_period)
+        relax = False
     
         def _push(i):
             if removed[i] or removed[nodes[i]['prev']] or removed[nodes[i]['next']]:
@@ -470,6 +492,11 @@ def _lowerOrbitCoverage(ref_obs, dataset, ref_orbits, objp, coveragep, rng, chos
             a = nodes[nodes[i]['prev']]['point']
             b = nodes[i]['point']
             c = nodes[nodes[i]['next']]['point']
+            t_prev = pd.to_datetime(a['time'])
+            t_curr = pd.to_datetime(b['time'])
+            t_next = pd.to_datetime(c['time'])
+            if not relax and ((t_next - t_curr > gap_thresh) or (t_curr - t_prev > gap_thresh)):
+                return
             area = _triangle_area(a, b, c)
             heapq.heappush(heap, (-area, i))
     
@@ -487,6 +514,12 @@ def _lowerOrbitCoverage(ref_obs, dataset, ref_orbits, objp, coveragep, rng, chos
                 if not removed[i]:
                     break
             else:
+                if not relax:
+                    relax = True
+                    heap.clear()
+                    for j in range(n):
+                        _push(j)
+                    continue
                 break
     
             area_loss = -neg_area
@@ -620,7 +653,6 @@ def _increaseTrackDistance(ref_obs, dataset, ref_orbits, objp, trackp, rng, chos
     grouped_obs = {sat: df for sat, df in ref_obs.groupby('satNo', observed=True)}
     remaining_candidates = list(insufficient_sats)
     successfully_pruned = set()
-    attempted_sats = set()
     
     while len(successfully_pruned) < num_to_prune:
         if not remaining_candidates:
@@ -630,11 +662,12 @@ def _increaseTrackDistance(ref_obs, dataset, ref_orbits, objp, trackp, rng, chos
         # Pick a random satellite to try pruning
         sat = rng.choice(remaining_candidates)
         remaining_candidates.remove(sat)
-        attempted_sats.add(sat)
         sat_df = grouped_obs[sat]
     
         # Get the target gap
-        target_gap = gap_df.loc[sat, 'target_gap'] if sat in gap_df.index else pd.NaT
+        target_gap = gap_df.loc[sat, 'target_gap']
+        period_sec = gap_df.loc[sat, 'period']
+        gap_thresh = pd.Timedelta(seconds=0.1 * period_sec)
         if pd.isna(target_gap) or len(sat_df) < 2:
             continue
     
@@ -649,24 +682,21 @@ def _increaseTrackDistance(ref_obs, dataset, ref_orbits, objp, trackp, rng, chos
         if pd.isna(max_gap_idx) or sorted_df.loc[max_gap_idx, 'time_diff'] >= target_gap:
             continue
     
-        gap_end_pos = max_gap_idx
-        gap_start_pos = gap_end_pos - 1
-    
-        if gap_start_pos < 0 or gap_end_pos >= len(sorted_df):
-            continue
-    
-        t_start = sorted_df.at[gap_start_pos, 'obTime']
-        t_end = sorted_df.at[gap_end_pos, 'obTime']
-        left = gap_start_pos
-        right = gap_end_pos
+        left = max_gap_idx - 1
+        right = max_gap_idx
         sat_dropped_ids = []
+        relax = False
     
-        while (left >= 0 or right < len(sorted_df)) and (t_end - t_start < target_gap):
+        while (left >= 0 or right < len(sorted_df)) and (sorted_df.at[right, 'obTime'] - sorted_df.at[left, 'obTime'] < target_gap):
             can_drop_left = left > 0
             can_drop_right = right < len(sorted_df) - 1
     
             if not can_drop_left and not can_drop_right:
-                break
+                if not relax:
+                    relax = True
+                    continue
+                else:
+                    break
     
             left_delta = (
                 sorted_df.at[right, 'obTime'] - sorted_df.at[left - 1, 'obTime']
@@ -678,17 +708,24 @@ def _increaseTrackDistance(ref_obs, dataset, ref_orbits, objp, trackp, rng, chos
             )
     
             if right_delta >= left_delta and can_drop_right:
+                t_curr = sorted_df.at[right, 'obTime']
+                t_next = sorted_df.at[right + 1, 'obTime']
+                if (t_next - t_curr > gap_thresh) and not relax:
+                    right += 1
+                    continue
                 sat_dropped_ids.append(sorted_df.at[right, 'id'])
                 right += 1
             elif can_drop_left:
+                t_prev = sorted_df.at[left - 1, 'obTime']
+                t_curr = sorted_df.at[left, 'obTime']
+                if (t_curr - t_prev > gap_thresh) and not relax:
+                    left -= 1
+                    continue
                 sat_dropped_ids.append(sorted_df.at[left, 'id'])
                 left -= 1
     
-            t_start = sorted_df.at[left, 'obTime']
-            t_end = sorted_df.at[right, 'obTime']
-    
         # Confirm success
-        if (t_end - t_start) >= target_gap:
+        if (sorted_df.at[right, 'obTime'] - sorted_df.at[left, 'obTime']) >= target_gap:
             dropped_ids.extend(sat_dropped_ids)
             successfully_pruned.add(sat)
 
@@ -749,7 +786,7 @@ def downsampleData(ref_obs, dataset, ref_orbits, orbit_coverage, track_length, o
     # Gaps
     ref_obs, dataset, _ = _increaseTrackDistance(ref_obs, dataset, ref_orbits, track_length['p_bounds'][0], track_length['p_track'], rng, track_length['sats'])
     # Max count
-    ref_obs, dataset = _downsampleAbsolute(ref_obs, dataset, obs_count['p_bounds'][0], obs_count['obs_max'], rand, rng, obs_count['sats'])
+    ref_obs, dataset = _downsampleAbsolute(ref_obs, dataset, ref_orbits, obs_count['p_bounds'][0], obs_count['obs_max'], rand, rng, obs_count['sats'])
     
     # --------------------------------------------------------------------
     # Determine final metrics

@@ -105,13 +105,13 @@ t.mark('TLE Generation')
 
 # Downsample: if data had a greater number of real obs than data quality selection, remove some at random
 # TODO
-obsTruthData, dataset, err = dataM.increaseTrackDistance(obsTruthData,dataset,svTruthData,0.5,2)
-t.mark('Track Distance Increase')
-obsTruthData, dataset, err = dataM.lowerOrbitCoverage(obsTruthData, dataset, svTruthData, 0.75, 0.2)
-t.mark('Orbit Coverage Reduction')
+#obsTruthData, dataset, err = dataM.increaseTrackDistance(obsTruthData,dataset,svTruthData,0.5,2)
+#t.mark('Track Distance Increase')
+#obsTruthData, dataset, err = dataM.lowerOrbitCoverage(obsTruthData, dataset, svTruthData, 0.75, 0.2)
+#t.mark('Orbit Coverage Reduction')
 #obsTruthData, dataset = dataM.downsample(obsTruthData,dataset,0.25,0.7)
-obsTruthData, dataset = dataM.downsampleAbsolute(obsTruthData,dataset,0.25,20)
-t.mark('Agnostic Downsample')
+#obsTruthData, dataset = dataM.downsampleAbsolute(obsTruthData,dataset,0.25,20)
+#t.mark('Agnostic Downsample')
 
 # Save all data as csv (input into blackbox)
 # Output is in UDL format for now

@@ -139,32 +139,68 @@ def TLEGeneration(ref_obs,ref_sv):
         ############ CHECK TO SEE IF OBSERVATION WINDOW IS LONG ENOUGH
         delta_t_seconds = dates[2].durationFrom(dates[0])  # date2 - date1
         #print(delta_t_seconds)
-        if delta_t_seconds < min_ob_win:
-            #Window is too short
-            print('Window is short!')
-            continue
-
         
-        ################## GRAB STATION POSITION
-        LAT = radians(ft.at[y,'senlat'])
-        LON = radians(ft.at[y,'senlon'])
-        ALT = float(ft.at[y,'senalt'] * 1000)
+        n = 0 
+        while delta_t_seconds < min_ob_win:
+            #Window is too short
+            #print('Window is short!')
+            ######### COMBINE 2 WINDOWS TO MAKE A LONGER WINDOW
+            #Check to see if another window is available
+            n += 1
+            if j+n >= len(binned):
+                break # PPrevents going over the indexing
 
-        ########## CREATE GROUND STATION  AND SATELLITE FOR OREKIT
-        ITRF = FramesFactory.getITRF(IERSConventions.IERS_2010, True)  # Define ECEF reference frame.
-        station_coord = GeodeticPoint(LAT, LON, ALT)
+            sat_check = binned[j+n][0]
+            if j != len(binned) and satno == sat_check:
+                dataframe = pd.concat([dataframe,binned[j+n][2] ], axis = 0)
+                dataframe = dataframe.sort_values('obTime').reset_index(drop=True)
+                #print('Dataframes Stacked')
 
-        station_frame = TopocentricFrame(earth, station_coord, "Marie")
+                ################ Get the first, middle, and end of Observation window
+                obs_num= list(range(dataframe.shape[0]))
+                z = obs_num[-1]
+                y = obs_num[len(obs_num) // 2]
+                x = obs_num[0]
+                loop = [x,y,z]
+                ft = dataframe.iloc[[x, y, z]]
 
-        # Create the ground station.
-        ground_station = GroundStation(station_frame)
+                ################## GRAB TIME OF OBSERVATIONS
+                utc = TimeScalesFactory.getUTC()
+                dates = []
+                for i in range(len(loop)):
+                    date = pd.to_datetime(ft.at[loop[i],'obTime'])
+                    absdate = AbsoluteDate(date.year, date.month, date.day,
+                                        date.hour, date.minute, date.second + date.microsecond / 1e6,
+                                        utc)
+                    dates.append(absdate)
+                delta_t_seconds = dates[2].durationFrom(dates[0])  # date2 - date1
+                #print(delta_t_seconds)
+            else:
+                continue
+        #print('dataframe made')
+        
+        #print(ft.origObjectId)
 
         obs_sat = ObservableSatellite(1) 
 
         ############## GRAB AZIMUTH, ELEVATION, AND SIGMA FOR BOTH
         azimuth = []
         elevation =[]
+        ground_station = []
         for i in range(len(loop)):
+            ################## GRAB STATION POSITION
+            LAT = radians(ft.at[loop[i],'senlat'])
+            LON = radians(ft.at[loop[i],'senlon'])
+            ALT = float(ft.at[loop[i],'senalt'] * 1000)
+
+            ########## CREATE GROUND STATION  AND SATELLITE FOR OREKIT
+            ITRF = FramesFactory.getITRF(IERSConventions.IERS_2010, True)  # Define ECEF reference frame.
+            station_coord = GeodeticPoint(LAT, LON, ALT)
+
+            station_frame = TopocentricFrame(earth, station_coord, "Marie_" + str(i))
+
+            # Create the ground station.
+            ground_station.append(GroundStation(station_frame)) 
             azimuth.append(float(ft.at[loop[i],'azimuth']))
             elevation.append(float(ft.at[loop[i],'elevation']))
 
@@ -180,22 +216,24 @@ def TLEGeneration(ref_obs,ref_sv):
 
         baseW  = [1.0, 1.0]
 
-
-        AzEl1 = AngularAzEl(ground_station, dates[0], 
+ 
+        AzEl1 = AngularAzEl(ground_station[0], dates[0], 
                             [float(np.radians(azimuth[0])), float(np.radians(elevation[0]))], sigma, baseW, obs_sat)
-        AzEl2 = AngularAzEl(ground_station,  dates[1], 
+        AzEl2 = AngularAzEl(ground_station[1],  dates[1], 
                             [float(np.radians(azimuth[1])), float(np.radians(elevation[1]))], sigma, baseW, obs_sat)
-        AzEl3 = AngularAzEl(ground_station,  dates[2], 
+        AzEl3 = AngularAzEl(ground_station[2],  dates[2], 
                             [float(np.radians(azimuth[2])), float(np.radians(elevation[2]))], sigma, baseW, obs_sat)
 
 
         ##################### CALCULATE IOD
         Mu = Constants.WGS84_EARTH_MU # Gravitational parameter of Earth
         gooding = IodGooding(Mu)
-        IOD = gooding.estimate(ECI, AzEl1, AzEl2, AzEl3)
-        Results = IOD.getPVCoordinates()
-
-
+        try:
+            IOD = gooding.estimate(ECI, AzEl1, AzEl2, AzEl3)
+            Results = IOD.getPVCoordinates()
+        except orekit.JavaError as e:
+            print('no IOD Found')
+            continue
 
         # Grab Osc. Keplerian elements
         cartesianOrbit = CartesianOrbit(Results, ECI, dates[1], Mu)

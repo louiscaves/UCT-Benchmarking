@@ -6,7 +6,7 @@ def simulateObs(input1, input2, timespan, sensorsDataFrame, positionNoise=0, ang
     Parameters:
     input1: state vector (6x1 np.array) OR TLE line 1 (string)
     input2: Epoch of state vector (datetime) OR TLE line 2 (string)
-    timespan (float): Duration in seconds from to simulate obs for.
+    timespan (float OR datetime list): Duration in seconds from to simulate obs for OR list of epochs to simulate observations at.
     sensorsDataFrame (pd.DataFrame): DataFrame containing sensor information with columns ['idSensor', 'senlat', 'senlon', 'senalt', 'sensorLikelihood'].
     positionNoise (float): Standard deviation of the position noise in meters (default is 0).
     angularNoise (float): Standard deviation of the angular noise in degrees (default is 1/3600 or 1 arcsecond).
@@ -23,17 +23,23 @@ def simulateObs(input1, input2, timespan, sensorsDataFrame, positionNoise=0, ang
 
     # Use ephemeris propagator functions that already exists
     if isinstance(input1, str): # TLE input
-        # Convert timespan (in seconds) to a list of datetime objects centered on epoch
+        # Convert timespan (in seconds) to a list of datetime objects centered on epoch if necessary
+        if isinstance(timespan,list):
+            datetimeList = timespan
+        else:
         # Must extract epoch from TLE and convert to datetime
-        epoch = extractTLEepoch(input1)  # Extract epoch from TLE line 1
-        datetimeList = epochTimespan2DatetimeList(epoch, timespan, step)
+            epoch = extractTLEepoch(input1)  # Extract epoch from TLE line 1
+            datetimeList = epochTimespan2DatetimeList(epoch, timespan, step)
         # Generate list of propagated state vectors using ephmerisPropagator
         _, _, propagatedStates = TLEpropagator(input1, input2, datetimeList) # state vectors are 3rd output of TLEpropagator
         satNo = int(input1[2:7])  # Extract satellite number from TLE line 1
 
     else: # State vector input
-        # Convert timespan (in seconds) to a list of datetime objects centered on epoch
-        datetimeList = epochTimespan2DatetimeList(input2, timespan, step)
+        # Convert timespan (in seconds) to a list of datetime objects centered on epochif necessary
+        if isinstance(timespan,list):
+            datetimeList = timespan
+        else:
+            datetimeList = epochTimespan2DatetimeList(input2, timespan, step)
         # Generate list of propagated state vectors using ephmerisPropagator
         satNo = satelliteParameters[0]  # Extract satellite number from parameters
         satelliteParameters = satelliteParameters[1:] + [0,0]
@@ -60,12 +66,22 @@ def simulateObs(input1, input2, timespan, sensorsDataFrame, positionNoise=0, ang
         # Pick a random sensor to simulate observations for (but keep constant for debugging purposes)
         # Sample sensor every group_size observations
         if i % groupSize == 0:
-            randomSensor = sensorsDataFrame.sample(weights='sensorLikelihood', random_state=None).iloc[0]
-        sensorPosition = randomSensor[['senlat', 'senlon', 'senalt']].tolist()
-        sensorID = randomSensor['idSensor']
-        #az, el, _ = PVlatlong2azel(np.array([x,y,z]), sensorPosition, datetimeList[i]) # Convert PV to azimuth/elevation
+            randomSensor = sensorsDataFrame.sample(weights='count', random_state=None).iloc[0]
+            sensorPosition = randomSensor[['senlat', 'senlon', 'senalt']].tolist()
+            sensorID = randomSensor['idSensor']
         az, el = radec2azel(ra, dec, rangeVal, sensorPosition, datetimeList[i]) # Convert RA/Dec to azimuth/elevation
-        results.append((tstring, ra, dec, sensorID,sensorPosition[0], sensorPosition[1], sensorPosition[2], az, el, rangeVal))
+        triedSensors = set()
+        while (el<6): # If elevation is less than 6 degrees, try another sensor
+            triedSensors.add(sensorID)
+            availableSensors = sensorsDataFrame[sensorsDataFrame['idSensor'].isin(triedSensors) == False]
+            if availableSensors.empty:
+                break
+            randomSensor = availableSensors.sample(weights='count', random_state=None).iloc[0]
+            sensorPosition = randomSensor[['senlat', 'senlon', 'senalt']].tolist()
+            sensorID = randomSensor['idSensor']
+            az, el = radec2azel(ra, dec, rangeVal, sensorPosition, datetimeList[i]) # Convert RA/Dec to azimuth/elevation
+        if(el >= 6): # Only save observation if there is a valid elevation angle          
+            results.append((tstring, ra, dec, sensorID,sensorPosition[0], sensorPosition[1], sensorPosition[2], az, el, rangeVal))
 
     df = toObsSchema(results,satNo=satNo,noiseCharacteristics=angularNoise)
 
@@ -275,7 +291,7 @@ def toObsSchema(results, satNo, noiseCharacteristics):
 # Test Cases
 if __name__ == "__main__":
     import numpy as np
-    from datetime import datetime
+    from datetime import datetime, timedelta
     import pandas as pd
     from propagator import TLEpropagator, ephemerisPropagator
 
@@ -283,16 +299,25 @@ if __name__ == "__main__":
     sensorCountsDf = pd.read_csv("data\\sensorCounts.csv")
 
     # Define test case
-    testcase = "SV"
+    testcase = "SV2"
     if testcase == "TLE":
         input1 = "1 25544U 98067A   21275.54791667  .00001264  00000-0  33463-4 0  9993"
         input2 = "2 25544  51.6455  15.0426 0002957  36.8858 323.2219 15.48920000300102"
         satelliteParameters = [99999, 0, 0]  # Dummy parameters for TLE (not used)
+        timespan = 3600  # 1 hour in seconds
 
     elif testcase == "SV":
         input1 = np.array([-600000, -3700000, 50000000, 5659, -4211, -3616])
         input2 = datetime(2021, 10, 2, 13, 8, 57, 360000)
         satelliteParameters = [99999, 1000, 10]  # Example parameters: [satNo, mass, cross-sectional area]
+        timespan = 3600
+
+    elif testcase == "SV2":
+        input1 = np.array([-600000, -3700000, 50000000, 5659, -4211, -3616])
+        input2 = datetime(2021, 10, 2, 13, 8, 57, 360000)
+        timespan = [datetime(2021, 10, 2, 13, 8, 57, 360000) + timedelta(seconds=i) for i in range(0, 3600, 10)]
+        satelliteParameters = [99999, 1000, 10]  # Example parameters: [satNo, mass, cross-sectional area]
+
 
     results = simulateObs(input1, input2, 3600, sensorCountsDf, positionNoise=0, angularNoise=1/3600, step=10.0, satelliteParameters=satelliteParameters)
 

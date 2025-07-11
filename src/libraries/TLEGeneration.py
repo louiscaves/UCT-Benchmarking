@@ -15,6 +15,7 @@ import pandas as pd
 import time as time
 import base64
 from libraries.dataManipulation import binTracks
+#from dataManipulation import binTracks
 
 
 #import ipywidgets
@@ -31,14 +32,13 @@ from org.orekit.frames import FramesFactory, TopocentricFrame
 from org.orekit.estimation.measurements import GroundStation, ObservableSatellite
 from org.orekit.estimation.measurements import AngularRaDec, AngularAzEl
 from org.orekit.bodies import OneAxisEllipsoid, GeodeticPoint, CelestialBodyFactory
-from org.orekit.estimation.iod import IodLambert, IodGibbs, IodGooding
+from org.orekit.estimation.iod import IodLambert, IodGibbs, IodGooding, IodGauss 
 from org.orekit.time import TimeScalesFactory, AbsoluteDate, DateComponents, TimeComponents
 from org.orekit.utils import IERSConventions, Constants, PVCoordinates, PVCoordinatesProvider, AbsolutePVCoordinates
 from org.hipparchus.geometry.euclidean.threed import Vector3D, SphericalCoordinates
 from org.orekit.orbits import KeplerianOrbit, CartesianOrbit, OrbitType
 from org.orekit.propagation.analytical.tle import TLE, TLEPropagator
 from org.orekit.propagation import SpacecraftState
-from org.orekit.estimation.iod import IodGooding  # or use another IOD method
 from org.orekit.orbits import KeplerianOrbit
 from org.orekit.propagation.analytical.tle.generation import FixedPointTleGenerationAlgorithm
 from math import radians, pi, degrees, sin, cos, sqrt, acos
@@ -88,10 +88,10 @@ def TLEGeneration(ref_obs,ref_sv):
     binned, _ = binTracks(ref_obs, ref_sv)
 
 
-    df_output = pd.DataFrame(columns=['origObjectId ', 'NORAD_ID', 'TLE1', 'TLE2',
+    df_output = pd.DataFrame(columns=['NORAD_ID', 'TLE1', 'TLE2',
                                     'meanMotion', 'semiMajorAxis', 'eccentricity', 
                                     'inclination', 'raan', 'epoch', 'bStar', 'meanMotionDot',
-                                    'meanMotionDDot'
+                                    'meanMotionDDot', 'origObjectId'
                                     ])
 
     GEO_check = 82800 # 23 hours in seconds 
@@ -141,7 +141,7 @@ def TLEGeneration(ref_obs,ref_sv):
         #print(delta_t_seconds)
         if delta_t_seconds < min_ob_win:
             #Window is too short
-            #print('Window is short!')
+            print('Window is short!')
             continue
 
         
@@ -208,7 +208,7 @@ def TLEGeneration(ref_obs,ref_sv):
         try:
             IOD_TLE = TLE.stateToTLE(IOD_STATE, templateTLE, fixedPoint)
         except orekit.JavaError as e:
-            #print('IOD was unusable')
+            print('IOD was unusable')
             continue
 
         ########### ADD RESULTS TO OUTPUT
@@ -230,7 +230,7 @@ def TLEGeneration(ref_obs,ref_sv):
         df_output.loc[j,'meanMotionDDot'] = TLE.getMeanMotionSecondDerivative(IOD_TLE)
 
 
-        return df_output
+    return df_output
 
 
 

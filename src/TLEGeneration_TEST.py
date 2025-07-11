@@ -164,6 +164,7 @@ def TLEGeneration(ref_obs,ref_sv):
                 dataframe = pd.concat([dataframe,binned[j+n][2] ], axis = 0)
                 dataframe = dataframe.sort_values('obTime').reset_index(drop=True)
                 #print('Dataframes Stacked')
+
                 ################ Get the first, middle, and end of Observation window
                 obs_num= list(range(dataframe.shape[0]))
                 z = obs_num[-1]
@@ -171,6 +172,7 @@ def TLEGeneration(ref_obs,ref_sv):
                 x = obs_num[0]
                 loop = [x,y,z]
                 ft = dataframe.iloc[[x, y, z]]
+
                 ################## GRAB TIME OF OBSERVATIONS
                 utc = TimeScalesFactory.getUTC()
                 dates = []
@@ -181,31 +183,33 @@ def TLEGeneration(ref_obs,ref_sv):
                                         utc)
                     dates.append(absdate)
                 delta_t_seconds = dates[2].durationFrom(dates[0])  # date2 - date1
-                print(delta_t_seconds)
+                #print(delta_t_seconds)
             else:
                 continue
-
+        print('dataframe made')
         
-        ################## GRAB STATION POSITION
-        LAT = radians(ft.at[y,'senlat'])
-        LON = radians(ft.at[y,'senlon'])
-        ALT = float(ft.at[y,'senalt'] * 1000)
-
-        ########## CREATE GROUND STATION  AND SATELLITE FOR OREKIT
-        ITRF = FramesFactory.getITRF(IERSConventions.IERS_2010, True)  # Define ECEF reference frame.
-        station_coord = GeodeticPoint(LAT, LON, ALT)
-
-        station_frame = TopocentricFrame(earth, station_coord, "Marie")
-
-        # Create the ground station.
-        ground_station = GroundStation(station_frame)
+        print(ft.origObjectId)
 
         obs_sat = ObservableSatellite(1) 
 
         ############## GRAB AZIMUTH, ELEVATION, AND SIGMA FOR BOTH
         azimuth = []
         elevation =[]
+        ground_station = []
         for i in range(len(loop)):
+            ################## GRAB STATION POSITION
+            LAT = radians(ft.at[loop[i],'senlat'])
+            LON = radians(ft.at[loop[i],'senlon'])
+            ALT = float(ft.at[loop[i],'senalt'] * 1000)
+
+            ########## CREATE GROUND STATION  AND SATELLITE FOR OREKIT
+            ITRF = FramesFactory.getITRF(IERSConventions.IERS_2010, True)  # Define ECEF reference frame.
+            station_coord = GeodeticPoint(LAT, LON, ALT)
+
+            station_frame = TopocentricFrame(earth, station_coord, "Marie_" + str(i))
+
+            # Create the ground station.
+            ground_station.append(GroundStation(station_frame)) 
             azimuth.append(float(ft.at[loop[i],'azimuth']))
             elevation.append(float(ft.at[loop[i],'elevation']))
 
@@ -222,11 +226,11 @@ def TLEGeneration(ref_obs,ref_sv):
         baseW  = [1.0, 1.0]
 
 
-        AzEl1 = AngularAzEl(ground_station, dates[0], 
+        AzEl1 = AngularAzEl(ground_station[0], dates[0], 
                             [float(np.radians(azimuth[0])), float(np.radians(elevation[0]))], sigma, baseW, obs_sat)
-        AzEl2 = AngularAzEl(ground_station,  dates[1], 
+        AzEl2 = AngularAzEl(ground_station[1],  dates[1], 
                             [float(np.radians(azimuth[1])), float(np.radians(elevation[1]))], sigma, baseW, obs_sat)
-        AzEl3 = AngularAzEl(ground_station,  dates[2], 
+        AzEl3 = AngularAzEl(ground_station[2],  dates[2], 
                             [float(np.radians(azimuth[2])), float(np.radians(elevation[2]))], sigma, baseW, obs_sat)
 
 

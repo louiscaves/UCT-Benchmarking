@@ -124,6 +124,11 @@ t.mark('Track Binning')
 output_json = apiI.saveDataset(obsTruthData, dataset, svTruthData, elsetTruthData, './data/output_dataset.json')
 t.mark('Save JSON')
 
+
+#with open('./data/Patrick_obs_output_dataset.json', 'w') as f:
+#    json.dump(output_json['dataset_obs'], f)
+
+
 o, d, s, e = apiI.loadDataset('./data/output_dataset.json')
 t.mark('Load JSON')
 

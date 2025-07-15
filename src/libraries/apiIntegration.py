@@ -566,17 +566,27 @@ def generate_dataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_
             [df[col].notna() if col in df.columns else pd.Series(False, index=df.index) for col in cov_sources],
             axis=0
         )
-        df_sorted = df.sort_values(by='epoch', ascending=False)
-    
-        # Select latest row with valid covariance if available, otherwise just the latest
-        def _select_row(group):
-            valid_rows = group[group['has_cov']]
-            if not valid_rows.empty:
-                return valid_rows.iloc[0]
-            else:
-                return group.iloc[0]
-    
-        stateTruthData = df_sorted.groupby('satNo', group_keys=False).apply(_select_row)
+        
+        # Keep only rows with covariance
+        df_with_cov = df[df['has_cov']]
+        
+        # If no covariance for a satellite, it will disappear here
+        if not df_with_cov.empty:
+            # Sort by epoch descending so most recent first
+            df_with_cov_sorted = df_with_cov.sort_values(by='epoch', ascending=False)
+        
+            # Select the most recent row WITH covariance for each satellite
+            stateTruthData = (
+                df_with_cov_sorted
+                .groupby('satNo', group_keys=False)
+                .head(1)
+                .reset_index(drop=True)
+            )
+        else:
+            # If absolutely no covariance anywhere, result is empty
+            stateTruthData = df_with_cov.copy()
+        
+        # Drop the helper column if it still exists
         stateTruthData = stateTruthData.reset_index(drop=True)
         stateTruthData.drop(columns='has_cov', inplace=True, errors='ignore')
     

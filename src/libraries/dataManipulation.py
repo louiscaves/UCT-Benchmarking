@@ -424,6 +424,7 @@ def _lowerOrbitCoverage(ref_obs, dataset, ref_orbits, objp, coveragep, rng, chos
     for sat, sat_df in grouped_obs.items():
         if len(sat_df) >= 3:
             coverages[sat], points[sat] = orbitCoverage(sat_df, orb_elems.get(sat))
+            points[sat]['time'] = points[sat]['id'].map(sat_df.set_index('id')['obTime'])
         else:
             # Cannot define coverage, 2 points is considered low coverage anyway
             coverages[sat] = 0
@@ -666,8 +667,6 @@ def _increaseTrackDistance(ref_obs, dataset, ref_orbits, objp, trackp, rng, chos
     
         # Get the target gap
         target_gap = gap_df.loc[sat, 'target_gap']
-        period_sec = gap_df.loc[sat, 'period']
-        gap_thresh = pd.Timedelta(seconds=0.1 * period_sec)
         if pd.isna(target_gap) or len(sat_df) < 2:
             continue
     
@@ -676,58 +675,36 @@ def _increaseTrackDistance(ref_obs, dataset, ref_orbits, objp, trackp, rng, chos
             continue
     
         sorted_df = sat_df.sort_values('obTime').reset_index()
-        sorted_df['time_diff'] = sorted_df['obTime'].diff()
-        max_gap_idx = sorted_df['time_diff'].idxmax()
-    
-        if pd.isna(max_gap_idx) or sorted_df.loc[max_gap_idx, 'time_diff'] >= target_gap:
-            continue
-    
-        left = max_gap_idx - 1
-        right = max_gap_idx
-        sat_dropped_ids = []
-        relax = False
-    
-        while (left >= 0 or right < len(sorted_df)) and (sorted_df.at[right, 'obTime'] - sorted_df.at[left, 'obTime'] < target_gap):
-            can_drop_left = left > 0
-            can_drop_right = right < len(sorted_df) - 1
-    
-            if not can_drop_left and not can_drop_right:
-                if not relax:
-                    relax = True
-                    continue
-                else:
-                    break
-    
-            left_delta = (
-                sorted_df.at[right, 'obTime'] - sorted_df.at[left - 1, 'obTime']
-                if can_drop_left else pd.Timedelta(0)
-            )
-            right_delta = (
-                sorted_df.at[right + 1, 'obTime'] - sorted_df.at[left, 'obTime']
-                if can_drop_right else pd.Timedelta(0)
-            )
-    
-            if right_delta >= left_delta and can_drop_right:
-                t_curr = sorted_df.at[right, 'obTime']
-                t_next = sorted_df.at[right + 1, 'obTime']
-                if (t_next - t_curr > gap_thresh) and not relax:
-                    right += 1
-                    continue
-                sat_dropped_ids.append(sorted_df.at[right, 'id'])
-                right += 1
-            elif can_drop_left:
-                t_prev = sorted_df.at[left - 1, 'obTime']
-                t_curr = sorted_df.at[left, 'obTime']
-                if (t_curr - t_prev > gap_thresh) and not relax:
-                    left -= 1
-                    continue
-                sat_dropped_ids.append(sorted_df.at[left, 'id'])
-                left -= 1
-    
-        # Confirm success
-        if (sorted_df.at[right, 'obTime'] - sorted_df.at[left, 'obTime']) >= target_gap:
-            dropped_ids.extend(sat_dropped_ids)
-            successfully_pruned.add(sat)
+        times = sorted_df['obTime'].values
+        
+        # Initialize sliding window algorithm
+        left = 0
+        min_count = float('inf')
+        best_window = (0, 0)
+        
+        # Slide over all observations as window starts
+        for right in range(len(sorted_df)):
+            # Expand left until window width <= target_gap
+            while times[right] - times[left] > target_gap:
+                left += 1
+            
+            # Now window is [left, right] and spans <= target_gap
+            window_count = right - left + 1
+            if window_count < min_count:
+                min_count = window_count
+                best_window = (left, right)
+        
+        # Identify obs in minimal window
+        l_idx, r_idx = best_window
+        to_remove = sorted_df.iloc[l_idx:r_idx + 1]
+        
+        # Ensure at least 2 remain after removal
+        if len(sorted_df) - len(to_remove) < 2:
+            continue  # Cannot perform window increase
+        
+        # Record success
+        dropped_ids.extend(to_remove['id'].tolist())
+        successfully_pruned.add(sat)
 
     # --------------------------------------------------------------------
     # Remove pruned observations from ref_obs and dataset

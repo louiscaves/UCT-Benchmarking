@@ -215,30 +215,48 @@ def _downsampleAbsolute(ref_obs, dataset, ref_orbits, objp, obs_max, rand, rng, 
     orb_elems = _orbElems(ref_orbits)
     orbital_periods = {sat: elems['Period'] for sat, elems in orb_elems.items() if np.isfinite(elems['Period'])}
 
+    # Remove sats with 2 or fewer obs (don't count)
+    counts = ref_obs['satNo'].value_counts()
+    culled_obs = ref_obs[ref_obs['satNo'].isin(counts[counts > 2].index)].copy()
+    skipped_obs = ref_obs[ref_obs['satNo'].isin(counts[counts <= 2].index)]
+
     # Select target satellites
-    all_satIDs = ref_obs["satNo"].dropna().unique()
+    all_satIDs = culled_obs["satNo"].dropna().unique()
     if chosen_sats is not None:
         satIDs = np.array([sat for sat in all_satIDs if sat in set(chosen_sats)])
     else:
         satIDs = all_satIDs
         
     # Add temp time binnings
-    ref_obs['time_bin'] = pd.qcut(ref_obs["obTime"], q=bins, duplicates='drop')
+    culled_obs['time_bin'] = pd.qcut(culled_obs["obTime"], q=bins, duplicates='drop')
 
     # Sort obs for performance
-    grouped_obs = {sat: df for sat, df in ref_obs.groupby('satNo', observed=True)}
+    grouped_obs = {sat: df for sat, df in culled_obs.groupby('satNo', observed=True)}
 
-    # Determine which sats already meet obs_max
-    already_low_sats = [sat for sat in satIDs if len(grouped_obs.get(sat, [])) <= obs_max]
-    remaining_sats = [sat for sat in satIDs if len(grouped_obs.get(sat, [])) > obs_max]
-
-    # Compute how many total we need
+    # Determine observation counts for all sats
+    sat_obs_counts = {sat: len(obs_df) for sat, obs_df in grouped_obs.items()}
+    
+    # Satellites already below or equal to obs_max stay as is
+    already_low_sats = [sat for sat, count in sat_obs_counts.items() if count <= obs_max]
+    
+    # Candidates for downsampling (still above threshold)
+    remaining_sats = [sat for sat, count in sat_obs_counts.items() if count > obs_max]
+    
+    # Compute how many we still need to downsample
     total_target = int(np.ceil(objp * len(satIDs)))
     remaining_needed = max(0, total_target - len(already_low_sats))
-
-    # Select remaining sats randomly
-    sampled_sats = list(rng.choice(remaining_sats, size=remaining_needed, replace=False))
-    sampled_satID_set = set(sampled_sats + already_low_sats)    
+    
+    # Sort the remaining sats by *fewest obs first*
+    remaining_sats_sorted = sorted(
+        remaining_sats,
+        key=lambda s: sat_obs_counts[s]
+    )
+    
+    # Pick the lowest-count ones
+    sampled_sats = remaining_sats_sorted[:remaining_needed]
+    
+    # Union with already-low sats (which won't actually be downsampled)
+    sampled_satID_set = set(sampled_sats + already_low_sats)
     
     def safe_sample(group, k, period_sec, relax=False):
         if k >= len(group):
@@ -264,19 +282,49 @@ def _downsampleAbsolute(ref_obs, dataset, ref_orbits, objp, obs_max, rand, rng, 
             n_bins = binned.ngroups
             base_per_bin = obs_max // n_bins
             remainder = obs_max % n_bins
+            
+            period_sec = orbital_periods.get(sat, 5400)
+        
+            # Sort by time ONCE
+            time_sorted = sat_df.sort_values('obTime')
+        
+            # Assign time bins in one vectorized call
+            time_bins = pd.qcut(time_sorted['obTime'], q=bins, duplicates='drop')
+        
+            # Compute target per bin
+            bin_counts = time_bins.value_counts(sort=False)
+            n_bins = len(bin_counts)
+            base_per_bin = obs_max // n_bins
+            remainder = obs_max % n_bins
+        
+            # Compute desired sample count per bin (evenly + remainder spread)
+            target_per_bin = (
+                pd.Series(base_per_bin, index=bin_counts.index)
+                + pd.Series([1] * remainder + [0] * (n_bins - remainder), index=bin_counts.index)
+            )
+        
+            # Compute observation density (vectorized)
+            diffs = time_sorted['obTime'].diff().dt.total_seconds().fillna(period_sec)
+            thresh = 0.1 * period_sec
+            dense = 1.0 / diffs.clip(lower=thresh)
+        
+            # Normalize weights globally
+            weights = dense / dense.sum()
+        
+            # Combine into one DataFrame
+            time_sorted = time_sorted.assign(time_bin=time_bins, weight=weights)
+        
+            # Now sample per bin vectorized:
+            sampled = (
+                time_sorted
+                .groupby('time_bin', group_keys=False, observed=True)
+                .apply(lambda g: g.sample(
+                    n=min(int(target_per_bin[g.name]), len(g)),
+                    weights=g['weight'],
+                    random_state=rand
+                ))
+            )
 
-            # Prepare samples from each bin
-            sampled_groups = []
-            for i, (name, group) in enumerate(binned):
-                k = base_per_bin + (1 if i < remainder else 0)
-                k = min(k, len(group))
-                period_sec = orbital_periods.get(sat, 5400)
-                sample = safe_sample(group, k, period_sec)
-                if len(sample) < k:
-                    sample = safe_sample(group, k, period_sec, relax=True)
-                sampled_groups.append(sample)
-
-            sampled = pd.concat(sampled_groups)
             keep_obs.append(sampled)
 
             removed_idx = sat_df.index.difference(sampled.index)
@@ -284,13 +332,13 @@ def _downsampleAbsolute(ref_obs, dataset, ref_orbits, objp, obs_max, rand, rng, 
         else:
             keep_obs.append(sat_df)
 
-    ref_obs = pd.concat(keep_obs).reset_index(drop=True)
+    ref_obs = pd.concat(keep_obs + [skipped_obs]).reset_index(drop=True)
 
     # Remove same obs from dataset
     dataset = dataset.loc[~dataset['id'].map(set(removed_ids).__contains__)]
 
     # Remove sample column
-    ref_obs = ref_obs.drop('time_bin', axis=1)
+    #ref_obs = ref_obs.drop('time_bin', axis=1)
 
     return ref_obs, dataset
 
@@ -411,7 +459,9 @@ def _lowerOrbitCoverage(ref_obs, dataset, ref_orbits, objp, coveragep, rng, chos
     # --------------------------------------------------------------------
     
     # Pre-group ref_obs by satNo
-    grouped_obs = {sat: df for sat, df in ref_obs.groupby('satNo', observed=True)}
+    # Remove sats with 2 or fewer obs (don't count)   
+    sorted_obs = ref_obs.groupby('satNo', observed=True).filter(lambda g: len(g) > 2)
+    grouped_obs = {sat: df for sat, df in sorted_obs.groupby('satNo', observed=True)}
     satIDs = list(grouped_obs.keys())
     if chosen_sats is not None:
         chosen_sats = set(chosen_sats)
@@ -573,7 +623,7 @@ def _increaseTrackDistance(ref_obs, dataset, ref_orbits, objp, trackp, rng, chos
         ref_obs, dataset: Downsampled DataFrames.
         err: Returns 1 if function failed, else 0.
     '''
-    
+
     mu = 3.986004418e5  # Gravitational parameter (km^3/s^2)
     
     # --------------------------------------------------------------------
@@ -606,6 +656,10 @@ def _increaseTrackDistance(ref_obs, dataset, ref_orbits, objp, trackp, rng, chos
     
     # Sort observations by satellite and time
     sorted_obs = ref_obs.sort_values(['satNo', 'obTime'])
+    
+    # Remove sats with 2 or fewer obs (don't count)
+    counts = sorted_obs['satNo'].value_counts()
+    sorted_obs = sorted_obs[sorted_obs['satNo'].isin(counts[counts > 2].index)]
     
     # Compute time differences between consecutive observations
     sorted_obs['time_diff'] = sorted_obs.groupby('satNo', observed=True)['obTime'].diff()
@@ -659,7 +713,7 @@ def _increaseTrackDistance(ref_obs, dataset, ref_orbits, objp, trackp, rng, chos
         if not remaining_candidates:
             print("Warning: Could not achieve desired number of satellites with widened gaps. Returning original inputs.")
             return ref_obs, dataset, 1
-    
+        
         # Pick a random satellite to try pruning
         sat = rng.choice(remaining_candidates)
         remaining_candidates.remove(sat)
@@ -675,34 +729,42 @@ def _increaseTrackDistance(ref_obs, dataset, ref_orbits, objp, trackp, rng, chos
             continue
     
         sorted_df = sat_df.sort_values('obTime').reset_index()
-        times = sorted_df['obTime'].values
+        times_np = sorted_df['obTime'].values.astype('datetime64[ns]')
+        target_gap_np = target_gap.to_numpy()
         
         # Initialize sliding window algorithm
-        left = 0
         min_count = float('inf')
-        best_window = (0, 0)
+        best_start_idx = None
+        best_end_idx = None
         
-        # Slide over all observations as window starts
-        for right in range(len(sorted_df)):
-            # Expand left until window width <= target_gap
-            while times[right] - times[left] > target_gap:
-                left += 1
-            
-            # Now window is [left, right] and spans <= target_gap
-            window_count = right - left + 1
-            if window_count < min_count:
-                min_count = window_count
-                best_window = (left, right)
+        # Find minimal count window of exact length target_gap
+        for i in range(len(times_np)):
+            start_time = times_np[i]
         
-        # Identify obs in minimal window
-        l_idx, r_idx = best_window
-        to_remove = sorted_df.iloc[l_idx:r_idx + 1]
+            # If even the newest observation is within target_gap, we can stop
+            if (times_np[-1] - start_time) < target_gap_np:
+                break
+        
+            # Find the last index within [start_time, start_time + target_gap_np]
+            end_time = start_time + target_gap_np
+            j = np.searchsorted(times_np, end_time, side='right')  # include obs equal to end_time
+        
+            count = j - i  # how many obs fall inside this window
+        
+            if count < min_count:
+                min_count = count
+                best_start_idx = i
+                best_end_idx = j
+
+        to_remove = sorted_df.iloc[best_start_idx:best_end_idx]
         
         # Ensure at least 2 remain after removal
-        if len(sorted_df) - len(to_remove) < 2:
+        if len(sorted_df) - len(to_remove) < 3:
             continue  # Cannot perform window increase
         
         # Record success
+        total_span = sorted_df['obTime'].max() - sorted_df['obTime'].min()
+
         dropped_ids.extend(to_remove['id'].tolist())
         successfully_pruned.add(sat)
 
@@ -768,7 +830,11 @@ def downsampleData(ref_obs, dataset, ref_orbits, orbit_coverage, track_length, o
     # --------------------------------------------------------------------
     # Determine final metrics
     # --------------------------------------------------------------------
-    total = len(ref_obs["satNo"].dropna().unique())
+    counts = ref_obs['satNo'].value_counts()
+    total = ref_obs.loc[
+        ref_obs['satNo'].isin(counts[counts > 2].index),
+        'satNo'
+    ].nunique()
     
     grouped_obs = {sat: df for sat, df in ref_obs.groupby('satNo', observed=True)}
     orb_elems = _orbElems(ref_orbits)
@@ -788,7 +854,7 @@ def downsampleData(ref_obs, dataset, ref_orbits, orbit_coverage, track_length, o
     max_gaps = sorted_obs.groupby('satNo', observed=True)['time_diff'].max()
     periods = pd.Series({sat: elems['Period'] for sat, elems in orb_elems.items()})
     periods_td = pd.to_timedelta(periods, unit='s')
-    gap_exceeds = max_gaps > (track_length['p_track'] * periods_td)
+    gap_exceeds = max_gaps >= (track_length['p_track'] * periods_td)
     gap = gap_exceeds.sum()
     
     count = len([sat for sat in satIDs if len(grouped_obs.get(sat, [])) <= obs_count['obs_max']])

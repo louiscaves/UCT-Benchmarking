@@ -222,6 +222,7 @@ def _downsampleAbsolute(ref_obs, dataset, ref_orbits, objp, obs_max, rand, rng, 
 
     # Select target satellites
     all_satIDs = culled_obs["satNo"].dropna().unique()
+
     if chosen_sats is not None:
         satIDs = np.array([sat for sat in all_satIDs if sat in set(chosen_sats)])
     else:
@@ -713,7 +714,7 @@ def _increaseTrackDistance(ref_obs, dataset, ref_orbits, objp, trackp, rng, chos
         if not remaining_candidates:
             print("Warning: Could not achieve desired number of satellites with widened gaps. Returning original inputs.")
             return ref_obs, dataset, 1
-        
+
         # Pick a random satellite to try pruning
         sat = rng.choice(remaining_candidates)
         remaining_candidates.remove(sat)

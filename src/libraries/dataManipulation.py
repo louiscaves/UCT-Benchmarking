@@ -128,80 +128,29 @@ def binTracks(ref_obs, ref_sv):
 
     return tracks, metrics
 
-"""
-def downsample(ref_obs, dataset, objp, samplep, chosen_sats=None, bins=10, rand=None):
-    '''
-    Downsamples data by a set percentage.
-
-    Args:
-        ref_obs (Pandas DataFrame): Dataframe of reference observations.
-        dataset (Pandas DataFrame): Associated dataframe of decorrelated observations.
-        objp (float) Percentage of objects to downsample.
-        samplep (float): Downsample percentage (1.0: no downsampling, 0.0: remove all data).
-        bins (int): Number of bins for time downsampling. Defaults to 10.
-        chosen_sats (List): List of satellites to consider for downsampling. Defaults to None, which allows sat-agnostic downsampling.
-        rand (float): Random seed for reproducability. Defaults to None.
-
-    Outputs:
-        ref_obs, dataset: Downsampled DataFrames.
-    '''
-
-    # Set seed if specified
-    if rand is not None:
-        np.random.seed(rand)
-        rng = np.random.default_rng(rand)
-    else:
-        rng = np.random.default_rng()
-
-    # Select sats to downsample
-    all_satIDs = ref_obs["satNo"].dropna().unique()
-    if chosen_sats is not None:
-        satIDs = np.array([sat for sat in all_satIDs if sat in set(chosen_sats)])
-    else:
-        satIDs = all_satIDs
-    sampled_satIDs = rng.choice(
-        satIDs, size=int(len(satIDs)*objp), replace=False)
-    sampled_satID_set = set(sampled_satIDs)  # Faster lookup
-
-    # Add temp time binnings
-    ref_obs['time_bin'] = pd.qcut(ref_obs["obTime"], q=bins, duplicates='drop')
-
-    # Sort obs for performance
-    grouped_obs = {sat: df for sat, df in ref_obs.groupby('satNo', observed=True)}
-
-    # Perform sampling
-    keep_obs = []
-    removed_ids = []
-    for sat, sat_df in grouped_obs.items():
-        if sat in sampled_satID_set:
-            # Group by (satNo, time_bin), sample each group
-            sampled = sat_df.groupby('time_bin', group_keys=False, observed=True).apply(
-                lambda g: g.sample(frac=samplep, random_state=rand)
-            )
-            keep_obs.append(sampled)
-
-            removed_idx = sat_df.index.difference(sampled.index)
-            removed_ids.extend(sat_df.loc[removed_idx, 'id'].tolist())
-        else:
-            keep_obs.append(sat_df)
-    ref_obs = pd.concat(keep_obs).reset_index(drop=True)
-
-    # Remove same obs from dataset
-    dataset = dataset.loc[~dataset['id'].map(set(removed_ids).__contains__)]
-
-    # Remove sample column
-    ref_obs = ref_obs.drop('time_bin', axis=1)
-    return ref_obs, dataset
-"""
-
-def _downsampleAbsolute(ref_obs, dataset, ref_orbits, objp, obs_max, rand, rng, chosen_sats=None, bins=10):
+def _downsampleAbsolute(ref_obs, dataset, orb_elems, objp, obs_max, rand, rng, chosen_sats=None, bins=10):
     '''
     Downsamples data to a maximum obs count.
 
     Args:
         ref_obs (Pandas DataFrame): Dataframe of reference observations.
         dataset (Pandas DataFrame): Associated dataframe of decorrelated observations.
-        ref_orbits (Pandas DataFrame): Associated dataframe of orbit state vectors.
+        orb_elems (Dict): Associated super-dict of orbital elements in the following form:
+            orb_elems = {
+                satNo: {
+                    "Semi-Major Axis": a,
+                    "Eccentricity": e,
+                    "Inclination": i,
+                    "RAAN": RAAN,
+                    "Argument of Perigee": arg_perigee,
+                    "Mean Anomaly": M,
+                    "Period": P
+                },
+                satNo: {...},
+                satNo: {...},
+                ...
+            }
+            All values are in km, degrees, and seconds as appropriate.
         objp (float): Percentage of objects to downsample.
         obs_max (int): Max observation count for the chosen objects.
         rand, rng (float): Random seed for reproducibility.
@@ -212,7 +161,6 @@ def _downsampleAbsolute(ref_obs, dataset, ref_orbits, objp, obs_max, rand, rng, 
         ref_obs, dataset: Downsampled DataFrames.
     '''
     
-    orb_elems = _orbElems(ref_orbits)
     orbital_periods = {sat: elems['Period'] for sat, elems in orb_elems.items() if np.isfinite(elems['Period'])}
 
     # Remove sats with 2 or fewer obs (don't count)
@@ -343,83 +291,6 @@ def _downsampleAbsolute(ref_obs, dataset, ref_orbits, objp, obs_max, rand, rng, 
 
     return ref_obs, dataset
 
-
-def _orbElems(ref_orbits):
-    mu = 3.986004418e5  # Gravitational parameter (km^3/s^2)
-    
-    # Sort orbits by satNo
-    df = ref_orbits.sort_values('epoch').groupby('satNo', observed=True).first().reset_index()
-
-    # Generate pos and vel vectors + norms
-    r = df[['xpos', 'ypos', 'zpos']].to_numpy()
-    v = df[['xvel', 'yvel', 'zvel']].to_numpy()
-    sat_nos = df['satNo'].to_numpy()
-
-    r_norm = np.linalg.norm(r, axis=1)
-    v_norm = np.linalg.norm(v, axis=1)
-
-    # Specific angular momentum h = r × v
-    h = np.cross(r, v)
-    h_norm = np.linalg.norm(h, axis=1)
-
-    # Eccentricity vector
-    e_vec = (np.cross(v, h) / mu) - (r / r_norm[:, None])
-    e = np.linalg.norm(e_vec, axis=1)
-
-    # Semi-major axis
-    a = 1 / ((2 / r_norm) - (v_norm**2 / mu))
-
-    # Inclination [deg]
-    i = np.degrees(np.arccos(h[:, 2] / h_norm))
-
-    # Node vector n = k × h
-    k = np.array([0, 0, 1])
-    n_vec = np.cross(np.tile(k, (h.shape[0], 1)), h)
-    n_norm = np.linalg.norm(n_vec, axis=1)
-
-    # RAAN [deg]
-    RAAN = np.degrees(np.arccos(np.clip(n_vec[:, 0] / n_norm, -1, 1)))
-    RAAN[n_vec[:, 1] < 0] = 360 - RAAN[n_vec[:, 1] < 0]
-    RAAN[n_norm == 0] = 0.0  # Equatorial
-
-    # Argument of Perigee [deg]
-    dot_ne = np.einsum('ij,ij->i', n_vec, e_vec)
-    arg_perigee = np.degrees(np.arccos(np.clip(dot_ne / (n_norm * e), -1, 1)))
-    mask = e_vec[:, 2] < 0
-    arg_perigee[mask] = 360 - arg_perigee[mask]
-    arg_perigee[(n_norm == 0) | (e < 1e-8)] = 0.0 # Circular or equitorial
-
-    # True Anomaly [deg]
-    dot_er = np.einsum('ij,ij->i', e_vec, r)
-    true_anom = np.degrees(np.arccos(np.clip(dot_er / (e * r_norm), -1, 1)))
-    true_anom[np.einsum('ij,ij->i', r, v) < 0] = 360 - true_anom[np.einsum('ij,ij->i', r, v) < 0]
-    true_anom[e < 1e-8] = 0.0 # Circular
-
-    # Eccentric Anomaly (in radians)
-    E = 2 * np.arctan(np.tan(np.radians(true_anom / 2)) * np.sqrt((1 - e) / (1 + e)))
-    E = np.mod(E, 2 * np.pi)
-
-    # Mean Anomaly [deg]
-    M = np.degrees(E - e * np.sin(E)) % 360
-    
-    T = np.where(a > 0, 2 * np.pi * np.sqrt(a**3 / mu), np.nan)
-
-    # Package results into dictionary
-    orbital_elements = {
-        sat: {
-            "Semi-Major Axis": a[idx],
-            "Eccentricity": e[idx],
-            "Inclination": i[idx],
-            "RAAN": RAAN[idx],
-            "Argument of Perigee": arg_perigee[idx],
-            "Mean Anomaly": M[idx],
-            "Period": T[idx]
-        }
-        for idx, sat in enumerate(sat_nos)
-    }
-    
-    return orbital_elements
-
 def _triangle_area(p1, p2, p3) -> float:
     return 0.5 * abs(
         p1['x'] * (p2['y'] - p3['y']) +
@@ -434,14 +305,29 @@ def _full_polygon_area(points) -> float:
         for i in range(len(points))
     ))
 
-def _lowerOrbitCoverage(ref_obs, dataset, ref_orbits, objp, coveragep, rng, chosen_sats = None):
+def _lowerOrbitCoverage(ref_obs, dataset, orb_elems, objp, coveragep, rng, chosen_sats = None):
     '''
     Reduces orbital coverage to a set percentage.
 
     Args:
         ref_obs (Pandas DataFrame): Dataframe of reference observations.
         dataset (Pandas DataFrame): Associated dataframe of decorrelated observations.
-        ref_orbits (Pandas DataFrame): Associated dataframe of orbit state vectors.
+        orb_elems (Dict): Associated super-dict of orbital elements in the following form:
+            orb_elems = {
+                satNo: {
+                    "Semi-Major Axis": a,
+                    "Eccentricity": e,
+                    "Inclination": i,
+                    "RAAN": RAAN,
+                    "Argument of Perigee": arg_perigee,
+                    "Mean Anomaly": M,
+                    "Period": P
+                },
+                satNo: {...},
+                satNo: {...},
+                ...
+            }
+            All values are in km, degrees, and seconds as appropriate.
         objp (float) Percentage of objects which should contain low-coverage orbits.
         coveragep (float): Max orbital coverage for the chosen objects.
         rng (float): Random seed for reproducability.
@@ -451,9 +337,6 @@ def _lowerOrbitCoverage(ref_obs, dataset, ref_orbits, objp, coveragep, rng, chos
         ref_obs, dataset: Downsampled DataFrames.
         err: Returns 1 if function failed, else 0.
     '''
-    
-    # Compute orbital elements of each satellite via classical mechanics
-    orb_elems = _orbElems(ref_orbits)
 
     # --------------------------------------------------------------------
     # Compute current orbit coverage and check current coverages
@@ -607,14 +490,29 @@ def _lowerOrbitCoverage(ref_obs, dataset, ref_orbits, objp, coveragep, rng, chos
     
     return ref_obs, dataset, 0
 
-def _increaseTrackDistance(ref_obs, dataset, ref_orbits, objp, trackp, rng, chosen_sats=None):
+def _increaseTrackDistance(ref_obs, dataset, orb_elems, objp, trackp, rng, chosen_sats=None):
     '''
     Inceases gaps between tracks to obtain a minimum gap.
 
     Args:
         ref_obs (Pandas DataFrame): Dataframe of reference observations.
         dataset (Pandas DataFrame): Associated dataframe of decorrelated observations.
-        ref_orbits (Pandas DataFrame): Associated dataframe of orbit state vectors.
+        orb_elems (Dict): Associated super-dict of orbital elements in the following form:
+            orb_elems = {
+                satNo: {
+                    "Semi-Major Axis": a,
+                    "Eccentricity": e,
+                    "Inclination": i,
+                    "RAAN": RAAN,
+                    "Argument of Perigee": arg_perigee,
+                    "Mean Anomaly": M,
+                    "Period": P
+                },
+                satNo: {...},
+                satNo: {...},
+                ...
+            }
+            All values are in km, degrees, and seconds as appropriate.
         objp (float) Percentage of objects which should contain a long period gap.
         trackp (float): Desired gap size (in percentage of period).
         rng (float): Random seed for reproducability.
@@ -625,32 +523,6 @@ def _increaseTrackDistance(ref_obs, dataset, ref_orbits, objp, trackp, rng, chos
         err: Returns 1 if function failed, else 0.
     '''
 
-    mu = 3.986004418e5  # Gravitational parameter (km^3/s^2)
-    
-    # --------------------------------------------------------------------
-    # Compute period of each satellite via classical mechanics
-    # --------------------------------------------------------------------
-    
-    # Sort the state vectors by satellite
-    first_orbit_states = ref_orbits.sort_values(['satNo']).groupby('satNo', observed=True).first()
-    
-    # Extract position and velocity vectors
-    r_vecs = first_orbit_states[['xpos', 'ypos', 'zpos']].to_numpy()
-    v_vecs = first_orbit_states[['xvel', 'yvel', 'zvel']].to_numpy()
-    
-    # Compute norms of position and velocity vectors
-    r_norms = np.linalg.norm(r_vecs, axis=1)
-    v_norms = np.linalg.norm(v_vecs, axis=1)
-    
-    # Compute semi-major axis (a) using vis-viva equation
-    a = 1 / ((2 / r_norms) - (v_norms**2 / mu))
-    
-    # Compute orbital period (in seconds), or NaN if orbit is unbound
-    T = np.where(a > 0, 2 * np.pi * np.sqrt(a**3 / mu), np.nan)
-    
-    # Create a Series mapping satNo to its orbital period
-    periods = pd.Series(T, index=first_orbit_states.index)
-    
     # --------------------------------------------------------------------
     # Compute the maximum time gap between observations per satellite
     # --------------------------------------------------------------------
@@ -667,6 +539,12 @@ def _increaseTrackDistance(ref_obs, dataset, ref_orbits, objp, trackp, rng, chos
     
     # Get the maximum observed time gap for each satellite
     max_gaps = sorted_obs.groupby('satNo', observed=True)['time_diff'].max()
+    
+    # Grab periods of all satellites
+    periods_all = pd.Series(
+        {sat: elems["Period"] for sat, elems in orb_elems.items()}
+    )
+    periods = periods_all.reindex(max_gaps.index)
     
     # Create a DataFrame with orbital period and max observed gap
     gap_df = pd.DataFrame({
@@ -786,14 +664,29 @@ def _increaseTrackDistance(ref_obs, dataset, ref_orbits, objp, trackp, rng, chos
     
     return ref_obs, dataset, 0
 
-def downsampleData(ref_obs, dataset, ref_orbits, orbit_coverage, track_length, obs_count, bins=10, rand=None):
+def downsampleData(ref_obs, dataset, orb_elems, orbit_coverage, track_length, obs_count, bins=10, rand=None):
     '''  
     Does best downsampling of a observation dataset given specified parameters.
     
     Args:
         ref_obs (Pandas DataFrame): Dataframe of reference observations.
         dataset (Pandas DataFrame): Associated dataframe of decorrelated observations.
-        ref_orbits (Pandas DataFrame): Associated dataframe of orbit state vectors.
+        orb_elems (Dict): Associated super-dict of orbital elements in the following form:
+            orb_elems = {
+                satNo: {
+                    "Semi-Major Axis": a,
+                    "Eccentricity": e,
+                    "Inclination": i,
+                    "RAAN": RAAN,
+                    "Argument of Perigee": arg_perigee,
+                    "Mean Anomaly": M,
+                    "Period": P
+                },
+                satNo: {...},
+                satNo: {...},
+                ...
+            }
+            All values are in km, degrees, and seconds as appropriate.
         orbit_coverage (Dict): Dictionary of coverage downsample requests in the following form:
             - 'sats': List of sat IDs (leave as None if all requested)
             - 'p_bounds': Tuple of lower and upper percentages in decimal
@@ -811,7 +704,7 @@ def downsampleData(ref_obs, dataset, ref_orbits, orbit_coverage, track_length, o
         
     Returns:
         ref_obs, dataset: Downsampled DataFrames.
-        p_reached: Dictionary containing percentages reached.
+        p_reached: Tuple of (coverage %, gap %, obs_count %) reached.
     '''
     
     # Set seed if specified
@@ -822,24 +715,33 @@ def downsampleData(ref_obs, dataset, ref_orbits, orbit_coverage, track_length, o
         rng = np.random.default_rng()
         
     # Coverage
-    ref_obs, dataset, _ = _lowerOrbitCoverage(ref_obs, dataset, ref_orbits, orbit_coverage['p_bounds'][0], orbit_coverage['p_coverage'], rng, orbit_coverage['sats'])
+    ref_obs, dataset, _ = _lowerOrbitCoverage(ref_obs, dataset, orb_elems, orbit_coverage['p_bounds'][0], orbit_coverage['p_coverage'], rng, orbit_coverage['sats'])
     # Gaps
-    ref_obs, dataset, _ = _increaseTrackDistance(ref_obs, dataset, ref_orbits, track_length['p_bounds'][0], track_length['p_track'], rng, track_length['sats'])
+    ref_obs, dataset, _ = _increaseTrackDistance(ref_obs, dataset, orb_elems, track_length['p_bounds'][0], track_length['p_track'], rng, track_length['sats'])
     # Max count
-    ref_obs, dataset = _downsampleAbsolute(ref_obs, dataset, ref_orbits, obs_count['p_bounds'][0], obs_count['obs_max'], rand, rng, obs_count['sats'])
+    ref_obs, dataset = _downsampleAbsolute(ref_obs, dataset, orb_elems, obs_count['p_bounds'][0], obs_count['obs_max'], rand, rng, obs_count['sats'])
     
     # --------------------------------------------------------------------
     # Determine final metrics
     # --------------------------------------------------------------------
+    
+    # Filter satellites with >2 observations
     counts = ref_obs['satNo'].value_counts()
-    total = ref_obs.loc[
-        ref_obs['satNo'].isin(counts[counts > 2].index),
-        'satNo'
-    ].nunique()
+    valid_sats = counts[counts > 2].index  # Only sats eligible for metrics
+    
+    # Helper: restrict to user-specified list if provided
+    def _filter_sats(candidate_list, valid_sats):
+        return set(valid_sats) if candidate_list is None else set(valid_sats).intersection(candidate_list)
+    
+    cov_sats = _filter_sats(orbit_coverage['sats'], valid_sats)
+    gap_sats = _filter_sats(track_length['sats'], valid_sats)
+    cnt_sats = _filter_sats(obs_count['sats'], valid_sats)
+    
+    total_cov = len(cov_sats)
+    total_gap = len(gap_sats)
+    total_cnt = len(cnt_sats)
     
     grouped_obs = {sat: df for sat, df in ref_obs.groupby('satNo', observed=True)}
-    orb_elems = _orbElems(ref_orbits)
-    satIDs = ref_obs["satNo"].dropna().unique()
     
     coverages = {}
     for sat, sat_df in grouped_obs.items():
@@ -848,19 +750,34 @@ def downsampleData(ref_obs, dataset, ref_orbits, orbit_coverage, track_length, o
         else:
             # Cannot define coverage, 2 points is considered low coverage anyway
             coverages[sat] = 0
-    cov = sum(v <= orbit_coverage['p_coverage'] for v in coverages.values())
+
+    cov = sum(
+        v <= orbit_coverage['p_coverage']
+        for sat, v in coverages.items()
+        if sat in cov_sats
+    )
     
     sorted_obs = ref_obs.sort_values(['satNo', 'obTime'])
     sorted_obs['time_diff'] = sorted_obs.groupby('satNo', observed=True)['obTime'].diff()
     max_gaps = sorted_obs.groupby('satNo', observed=True)['time_diff'].max()
-    periods = pd.Series({sat: elems['Period'] for sat, elems in orb_elems.items()})
+    periods = pd.Series(
+        {sat: elems['Period'] for sat, elems in orb_elems.items()}
+    ).reindex(max_gaps.index)
     periods_td = pd.to_timedelta(periods, unit='s')
+    
     gap_exceeds = max_gaps >= (track_length['p_track'] * periods_td)
-    gap = gap_exceeds.sum()
+    gap = gap_exceeds[list(gap_sats)].sum()
     
-    count = len([sat for sat in satIDs if len(grouped_obs.get(sat, [])) <= obs_count['obs_max']])
+    count = len([
+        sat for sat in cnt_sats
+        if len(grouped_obs.get(sat, [])) <= obs_count['obs_max']
+    ])
     
-    p_reached = (cov/total, gap/total, count/total)
+    p_reached = (
+        cov / total_cov if total_cov else 0,
+        gap / total_gap if total_gap else 0,
+        count / total_cnt if total_cnt else 0
+    )
     
     return ref_obs, dataset, p_reached
 

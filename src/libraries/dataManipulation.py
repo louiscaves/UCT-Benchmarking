@@ -339,7 +339,7 @@ def _downsampleAbsolute(ref_obs, dataset, ref_orbits, objp, obs_max, rand, rng, 
     dataset = dataset.loc[~dataset['id'].map(set(removed_ids).__contains__)]
 
     # Remove sample column
-    #ref_obs = ref_obs.drop('time_bin', axis=1)
+    ref_obs = ref_obs.drop('time_bin', axis=1)
 
     return ref_obs, dataset
 

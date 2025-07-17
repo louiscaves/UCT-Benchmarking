@@ -43,7 +43,7 @@ t.mark('Start')
 # TODO: For now, we're just using default data/calibration satellites
 satIDs = np.array([1328, 5398, 7646, 8820, 16908, 19751, 20026, 22195, 22314, 22824, 23613, 24876, 25544, 26360, 27566, 27944, 32711, 36508, 39070, 39086, 39504, 40730, 41240, 41335, 42915, 43476, 43477, 43873, 46826, 48859])
 
-timeframe = 7 
+timeframe = 7
 timeunit = 'days'
 end_timestamp = 'now'
 
@@ -112,7 +112,7 @@ t.mark('TLE Generation')
 #obsTruthData, dataset = dataM.downsample(obsTruthData,dataset,0.25,0.7)
 #obsTruthData, dataset = dataM.downsampleAbsolute(obsTruthData,dataset,0.25,20)
 #t.mark('Agnostic Downsample')
-obsTruthData, dataset, p_reached = dataM.downsampleData(obsTruthData, dataset, svTruthData, {'sats': None, 'p_bounds': (0.5,0.7), 'p_coverage': 0.25}, {'sats': None, 'p_bounds': (0.5,0.7), 'p_track': 2}, {'sats': None, 'p_bounds': (0.5,0.7), 'obs_max': 50}, bins=10, rand=None)
+#obsTruthData, dataset, p_reached = dataM.downsampleData(obsTruthData, dataset, svTruthData, {'sats': None, 'p_bounds': (0.5,0.7), 'p_coverage': 0.25}, {'sats': None, 'p_bounds': (0.5,0.7), 'p_track': 2}, {'sats': None, 'p_bounds': (0.5,0.7), 'obs_max': 50}, bins=10, rand=None)
 #obsTruthData, dataset, p_reached = dataM.downsampleData(obsTruthData, dataset, svTruthData, {'sats': None, 'p_bounds': (0.0,0.7), 'p_coverage': 0.25}, {'sats': None, 'p_bounds': (0.0,0.7), 'p_track': 2}, {'sats': None, 'p_bounds': (0.0,0.7), 'obs_max': 50}, bins=10, rand=None)
 t.mark('Downsampling')
 
@@ -127,9 +127,9 @@ t.mark('Track Binning')
 output_json = apiI.saveDataset(obsTruthData, dataset, svTruthData, elsetTruthData, './data/output_dataset.json')
 t.mark('Save JSON')
 
-
-#with open('./data/Patrick_obs_output_dataset.json', 'w') as f:
-#    json.dump(output_json['dataset_obs'], f)
+output_json = apiI.saveDataset(obsTruthData, dataset, svTruthData, elsetTruthData, './data/Patrick_answer_key.json')
+with open('./data/Patrick_obs_output_dataset.json', 'w') as f:
+    json.dump(output_json['dataset_obs'], f)
 
 
 o, d, s, e = apiI.loadDataset('./data/output_dataset.json')

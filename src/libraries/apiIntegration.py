@@ -13,6 +13,8 @@ vm_started = orekit.initVM()
 setup_orekit_curdir()
 from org.orekit.propagation.analytical.tle import TLE, TLEPropagator
 
+from libraries.dataManipulation import binTracks
+
 # Because HTTPS is annoying
 def _supress_warn():
     warnings.filterwarnings('ignore', message='Unverified HTTPS request')
@@ -659,6 +661,19 @@ def generate_dataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_
     
     # Remove metadata columns that might identify data (silently ignore if any are missing)
     dataset = dataset.drop(columns=['satNo', 'idOnOrbit', "origObjectId", "rawFileURI", "createdAt", "trackId", "has_cov"], errors='ignore')
+    
+    # Create artificial track bins
+    binned,_ = binTracks(obsTruthData, stateTruthData)
+    id_to_track = {}
+
+    for track_idx, (_, _, df) in enumerate(binned):
+        # Get all ids from this dataframe
+        ids_in_track = df['id'].values
+        # Map each id to the current track index
+        id_to_track.update({id_: track_idx for id_ in ids_in_track})
+    
+    dataset['trackId'] = dataset['id'].map(id_to_track)
+    dataset['origObjectId'] = dataset['id'].map(id_to_track)
     
     # Shuffle the dataset for good measure
     dataset = dataset.sample(frac=1).reset_index(drop=True)

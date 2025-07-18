@@ -92,7 +92,7 @@ ESA_token = "ImUyZWM1M2ViLTRlM2UtNGYwYy05YjBkLTVkZGU2YTAxNzdjYyI.-lBJphYv0O3j0LT
     
 # Perform API call and obtain obs data, reference orbits, and decorrelated dataset
 # This function already handles intersection conflicts
-dataset, obsTruthData, svTruthData, elsetTruthData, satIDs, performance_info = apiI.generate_dataset(UDL_token, ESA_token, satIDs, timeframe, timeunit, endTime=end_timestamp)
+dataset, obsTruthData, svTruthData, elsetTruthData, satIDs, performance_info = apiI.generateDataset(UDL_token, ESA_token, satIDs, timeframe, timeunit, endTime=end_timestamp)
 t.mark('Data Collection')
 svTruthData = unitConversion(svTruthData)
 t.mark('Unit Conversion')
@@ -117,7 +117,7 @@ Insert format once we make changes
 tr, m = dataM.binTracks(obsTruthData, svTruthData)
 t.mark('Track Binning')
 
-output_json = apiI.saveDataset(obsTruthData, dataset, svTruthData, elsetTruthData, './data/output_dataset.json')
+#output_json = apiI.saveDataset(obsTruthData, dataset, svTruthData, elsetTruthData, './data/output_dataset.json')
 t.mark('Save JSON')
 
 '''
@@ -128,7 +128,7 @@ with open('./data/Patrick_obs_output_dataset.json', 'w') as f:
 '''
 
 
-o, d, s, e = apiI.loadDataset('./data/output_dataset.json')
+#o, d, s, e = apiI.loadDataset('./data/output_dataset.json')
 t.mark('Load JSON')
 
 t.report()

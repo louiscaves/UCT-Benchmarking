@@ -16,10 +16,10 @@ from org.orekit.propagation.analytical.tle import TLE, TLEPropagator
 from libraries.dataManipulation import binTracks
 
 # Because HTTPS is annoying
-def _supress_warn():
+def _supressWarn():
     warnings.filterwarnings('ignore', message='Unverified HTTPS request')
 
-def UDL_token_gen(username,password):
+def UDLTokenGen(username,password):
     """
     Generates a UDL token with your login information if you don't already have one.
     WARNING: This function is not encrypted. If your login is sensitive, PLEASE MANUALLY GENERATE YOUR TOKEN.
@@ -39,7 +39,7 @@ def UDL_token_gen(username,password):
         raise TypeError(f"Username and password must be strings, got types {type(username).__name__} and {type(password).__name__} instead.")
     return base64.b64encode((username+":"+password).encode('utf-8')).decode("ascii")
 
-def spacetrack_token_gen(username,password):
+def spacetrackTokenGen(username,password):
     """
     Generates a Space-Track token with your login information.
     This is specific to this API integration and cannot be generated on Space-Track's website.
@@ -60,12 +60,12 @@ def spacetrack_token_gen(username,password):
     return {'identity': username, 'password': password}
 
 
-def UDL_query(token, service, params, count=False, history=False):
+def UDLQuery(token, service, params, count=False, history=False):
     """
     Performs a UDL search using the given parameters.
 
     Args:
-        token (string): Your UDL Base64 login token. If you don't have one, use UDL_token_gen or the Utilities page of the UDL Help site.
+        token (string): Your UDL Base64 login token. If you don't have one, use UDLTokenGen or the Utilities page of the UDL Help site.
         service (string): The service requested from UDL.
         params (dict): A dictionary of search parameters in the form {'parameter': 'value'}. The following symbols are accepted before value (for equal, leave prefix blank):
             '~value': not equal
@@ -92,7 +92,7 @@ def UDL_query(token, service, params, count=False, history=False):
         HTTPError: If query fails.
     """
     
-    _supress_warn()
+    _supressWarn()
     
     if not (isinstance(token,str) and isinstance(service,str) and isinstance(params,dict) and isinstance(count,bool) and isinstance(history,bool)):
         raise TypeError(f"Expected (string, string, dict, bool, bool), got ({type(token).__name__}, {type(service).__name__}, {type(params).__name__}, {type(count).__name__}, {type(history).__name__}) instead.")
@@ -219,12 +219,12 @@ def parseTLE(line1, line2):
     
     return elset
 
-def spacetrack_query(token, params, request="satcat", controller='basicspacedata'):
+def spacetrackQuery(token, params, request="satcat", controller='basicspacedata'):
     """
     Performs a Space-Track search using the given parameters.
 
     Args:
-        token (dict): Your Space-Track login token. If you don't have one, use spacetrack_token_gen.
+        token (dict): Your Space-Track login token. If you don't have one, use spacetrackTokenGen.
         params (dict): A dictionary of search parameters in the form {'parameter': 'value'}. The following symbols are accepted before value (for equal, leave prefix blank):
             '<>value': not equal
             '~~value': like
@@ -249,7 +249,7 @@ def spacetrack_query(token, params, request="satcat", controller='basicspacedata
         HTTPError: If login or query fails.
     """
     
-    _supress_warn()
+    _supressWarn()
     
     if not (isinstance(token,dict) and isinstance(controller,str) and isinstance(params,dict) and isinstance(request,str)):
         raise TypeError(f"Expected (dict, dict, string, string), got ({type(token).__name__}, {type(params).__name__}, {type(request).__name__}, {type(controller).__name__}) instead.")
@@ -280,7 +280,7 @@ def spacetrack_query(token, params, request="satcat", controller='basicspacedata
         session.close()
     return pd.DataFrame(resp.json())
 
-def discosweb_query(token, params, data='objects', version=2):
+def discoswebQuery(token, params, data='objects', version=2):
     """
     Performs an ESA Discosweb search using the given parameters.
 
@@ -318,7 +318,7 @@ def discosweb_query(token, params, data='objects', version=2):
             raise requests.exceptions.HTTPError(resp, "Query failed for unknown reason ("+str(resp.status_code)+"); double-check login info and query parameters.")
     return pd.DataFrame(resp.json()["data"])
 
-def celestrak_satcat():
+def celestrakSatcat():
     """
     Grabs the entire CelesTrak satcat. Probably very slow.
 
@@ -330,7 +330,7 @@ def celestrak_satcat():
     
     return pd.read_csv(URL)
 
-def celestrak_query(params, table='gp'):
+def celestrakQuery(params, table='gp'):
     """
     Performs a CelesTrak search using the given parameters.
 
@@ -367,7 +367,7 @@ def celestrak_query(params, table='gp'):
         raise requests.exceptions.HTTPError(resp, "Query failed for unknown reason ("+str(resp.status_code)+"); double-check query parameters.")
     return pd.DataFrame(resp.json())
 
-def datetime_to_UDL(time,micro=6):
+def datetimeToUDL(time,micro=6):
     """
     Converts a datetime object to UDL formatting.
 
@@ -389,7 +389,7 @@ def datetime_to_UDL(time,micro=6):
         
     return time.strftime("%Y-%m-%dT%H:%M:%S.") + str(time.microsecond)[0:micro] + "Z"
     
-def UDL_to_datetime(time):
+def UDLToDatetime(time):
     """
     Converts a UDL formatted timestamp to a datetime object.
 
@@ -405,9 +405,9 @@ def UDL_to_datetime(time):
         
     return datetime.datetime.strptime(time,"%Y-%m-%dT%H:%M:%S.%fZ")
 
-async def _async_UDL_query(token, service, params, count=False, history=False):
+async def _asyncUDLQuery(token, service, params, count=False, history=False):
     """
-    Async version of UDL_query using aiohttp.
+    Async version of UDLQuery using aiohttp.
     """
     if not (isinstance(token, str) and isinstance(service, str) and
             isinstance(params, dict) and isinstance(count, bool) and isinstance(history, bool)):
@@ -436,29 +436,29 @@ async def _async_UDL_query(token, service, params, count=False, history=False):
             data = await response.json()
             return data if count else pd.DataFrame(data)
 
-async def _batch_UDL_query(token, service, params_list, dt=1.0, count=False, history=False):
+async def _batchUDLQuery(token, service, params_list, dt=1.0, count=False, history=False):
     """
-    Internal wrapper for multiple _async_UDL_query() calls
+    Internal wrapper for multiple _asyncUDLQuery() calls
     """
     results = []
 
     async def limited_query(index, params):
         await asyncio.sleep(index * dt)
-        return await _async_UDL_query(token, service, params, count, history)
+        return await _asyncUDLQuery(token, service, params, count, history)
 
     tasks = [limited_query(i, p) for i, p in enumerate(params_list)]
     results = await asyncio.gather(*tasks)
 
     return sum(results) if count else pd.concat(results, ignore_index=True)
 
-def async_UDL_batch_query(token, service, params_list, dt=0.1, count=False, history=False):
+def asyncUDLBatchQuery(token, service, params_list, dt=0.1, count=False, history=False):
     """
     Performs an async batch of UDL searchs using the given parameters. 
 
     Args:
-        token (string): Your UDL Base64 login token. If you don't have one, use UDL_token_gen or the Utilities page of the UDL Help site.
+        token (string): Your UDL Base64 login token. If you don't have one, use UDLTokenGen or the Utilities page of the UDL Help site.
         service (string): The service requested from UDL.
-        params_list (list): A list of params sent into UDL_query. Read that documentation for more information.
+        params_list (list): A list of params sent into UDLQuery. Read that documentation for more information.
         dt (float): Rate limit for UDL calls in seconds. Defaults to 1 second.
         count (bool): If True, returns a count query instead of a data one. Defaults to False. 
         history (bool): If True, uses the History Rest API instead of the standard Rest API. Defaults to False.
@@ -474,20 +474,20 @@ def async_UDL_batch_query(token, service, params_list, dt=0.1, count=False, hist
     try:
          asyncio.get_running_loop()
     except RuntimeError:
-        return asyncio.run(_batch_UDL_query(token,service,params_list,dt,count,history))
+        return asyncio.run(_batchUDLQuery(token,service,params_list,dt,count,history))
     else:
         import nest_asyncio
         nest_asyncio.apply()
         return asyncio.get_event_loop().run_until_complete(
-            _batch_UDL_query(token,service,params_list,dt,count,history)
+            _batchUDLQuery(token,service,params_list,dt,count,history)
         )
 
-def generate_dataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_datapoints=0,endTime='now'):
+def generateDataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_datapoints=0,endTime='now'):
     """
     Generates a benchmark  dataset given satellites and various parameters.
     
     Args:
-        UDL_token (string): Your UDL Base64 login token. If you don't have one, use UDL_token_gen or the Utilities page of the UDL Help site.
+        UDL_token (string): Your UDL Base64 login token. If you don't have one, use UDLTokenGen or the Utilities page of the UDL Help site.
         ESA_token (string): Your ESA Discosweb access token. If you don't have one, generate one at https://discosweb.esoc.esa.int/tokens.
         satIDs (numpy Array): List of satellites you wish to pull obs from.
         timeframe (int): Timespan of sweep.
@@ -515,7 +515,7 @@ def generate_dataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_
     # Determine the time window for observation data based on the user-specified endTime
     if endTime != 'now':
         # Construct a UDL time range string from (endTime - timeframe) to endTime
-        sweep_time = datetime_to_UDL(endTime - pd.Timedelta(**{timeunit: timeframe})) + '..' + datetime_to_UDL(endTime)
+        sweep_time = datetimeToUDL(endTime - pd.Timedelta(**{timeunit: timeframe})) + '..' + datetimeToUDL(endTime)
     else:
         # Use relative time if 'now' is specified
         sweep_time = '>now-' + str(timeframe) + ' ' + timeunit
@@ -534,10 +534,10 @@ def generate_dataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_
         params_list = [{k: v for k, v in d.items() if k != "maxResults"} for d in params_list]
     
     # Perform asynchronous UDL query for observational truth data
-    obsTruthData = async_UDL_batch_query(UDL_token, "eoobservation", params_list, dt)
+    obsTruthData = asyncUDLBatchQuery(UDL_token, "eoobservation", params_list, dt)
     
     # Convert observation times to datetime objects
-    obsTruthData["obTime"] = [UDL_to_datetime(t) for t in obsTruthData["obTime"]]
+    obsTruthData["obTime"] = [UDLToDatetime(t) for t in obsTruthData["obTime"]]
     
     # Cull satIDs list to only include those for which data was actually returned
     requested_sats = len(satIDs)
@@ -557,7 +557,7 @@ def generate_dataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_
         "sort": "epoch,DESC",
     } for ID in satIDs]
         
-    stateTruthData = async_UDL_batch_query(UDL_token, "statevector", params_list, dt)
+    stateTruthData = asyncUDLBatchQuery(UDL_token, "statevector", params_list, dt)
     
     # Remove duplicate state vectors and prioritize ones with covariance
     if stateTruthData['satNo'].nunique() < len(stateTruthData):
@@ -593,7 +593,7 @@ def generate_dataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_
         stateTruthData.drop(columns='has_cov', inplace=True, errors='ignore')
     
     # Convert epoch times to datetime
-    stateTruthData["epoch"] = [UDL_to_datetime(t) for t in stateTruthData["epoch"]]
+    stateTruthData["epoch"] = [UDLToDatetime(t) for t in stateTruthData["epoch"]]
     
     # Format drag coeff and solar rad coeff correctly
     cols_to_fill = ['dragCoeff', 'solarRadPressCoeff']
@@ -614,7 +614,7 @@ def generate_dataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_
         ",".join(map(str, satIDs)) +
         "))"
         )
-    resp = discosweb_query(ESA_token, params)
+    resp = discoswebQuery(ESA_token, params)
     
     # Only interested in mass and area
     keys = ['satno','mass','xSectAvg']
@@ -636,7 +636,7 @@ def generate_dataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_
     # Grab TLE data. Assumes that you can get it if a state vector exists
     # Use "current" call if allowed, else grab individuals
     if endTime == 'now':
-        elsetTruthData = UDL_query(UDL_token, "elset/current", {
+        elsetTruthData = UDLQuery(UDL_token, "elset/current", {
             "satNo": ",".join(map(str, satIDs)),
         })
     else:
@@ -648,7 +648,7 @@ def generate_dataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_
             "sort": "epoch,DESC",
             "maxResults": 1
         } for ID in satIDs]
-        elsetTruthData = async_UDL_batch_query(UDL_token, "elset", params_list, dt)
+        elsetTruthData = asyncUDLBatchQuery(UDL_token, "elset", params_list, dt)
     # Parse TLEs into usable orbital elements
     elsetTruthData["elset"] = elsetTruthData.apply(lambda row: parseTLE(row['line1'], row['line2']), axis=1)
     

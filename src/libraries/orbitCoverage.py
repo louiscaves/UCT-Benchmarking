@@ -103,8 +103,6 @@ def _obs_projections(obs,orbElems):
 
 
 
-
-
 def orbitCoverage(obs, orbElems):
     """
     Computes an observation list's polynomial coverage percentage of an orbit.

@@ -13,6 +13,7 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from libraries.apiIntegration import TLEToSV, parseTLE
 
 def _compute_cost_column(j, truth_state, truth_cov, t_epoch, satPars, est_epochs, est_states, propagator):
+    # Helper function to compute error between state vectors
     try:
         propagated_states = np.array(propagator(truth_state, t_epoch, est_epochs, satPars))
         deltas = est_states - propagated_states
@@ -23,6 +24,7 @@ def _compute_cost_column(j, truth_state, truth_cov, t_epoch, satPars, est_epochs
         return j, np.full(est_states.shape[0], np.inf)
     
 def _compute_cost_column_TLE(j, truth_line1, truth_line2, t_epoch, est_epochs, est_states, propagator):
+    # Helper function to compute error between TLEs
     try:
         prop_line1, prop_line2, propagated_states = propagator(truth_line1, truth_line2, est_epochs)
         deltas = np.vstack(est_states) - np.vstack(propagated_states)

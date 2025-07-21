@@ -19,16 +19,8 @@ from libraries.timerClass import Timer
 
 
 from libraries.TLEGeneration import TLEGeneration
-# import 
 
 # === Define Functions ===
-
-# Function to authenticate access to UDL
-# Function to get Obs according to selections
-# Function to get Reference State Vectors
-# Function to verify occurance of satNo in both Obs and Reference State Vectors
-# Function to select dataset
-# Function to decorrelate Obs
 
 # === Main Execution Block ===
 
@@ -99,7 +91,8 @@ if __name__ == "__main__":
     svTruthData = unitConversion(svTruthData)
     t.mark('Unit Conversion')
     
-    TLETruthData = TLEGeneration(obsTruthData, svTruthData)
+    # Perform TLE generation
+    #TLETruthData = TLEGeneration(obsTruthData, svTruthData)
     t.mark('TLE Generation')
     
     # Verify there's enough data for a full set

@@ -210,6 +210,7 @@ def _downsampleAbsolute(ref_obs, dataset, sat_params, objp, obs_max, rand, rng, 
     # Union with already-low sats (which won't actually be downsampled)
     sampled_satID_set = set(sampled_sats + already_low_sats)
     
+    # Perform bin-based sampling 
     def safe_sample(group, k, period_sec, relax=False):
         if k >= len(group):
             return group
@@ -428,6 +429,7 @@ def _lowerOrbitCoverage(ref_obs, dataset, sat_params, objp, coveragep, rng, chos
         gap_thresh = pd.Timedelta(seconds=0.1 * sat_period)
         relax = False
     
+        # Heap push to sort observations
         def _push(i):
             if removed[i] or removed[nodes[i]['prev']] or removed[nodes[i]['next']]:
                 return
@@ -445,6 +447,7 @@ def _lowerOrbitCoverage(ref_obs, dataset, sat_params, objp, coveragep, rng, chos
         for i in range(n):
             _push(i)
     
+        # Remove point with highest coverage impact
         remaining = n
         total_removed = 0
         area = _full_polygon_area(point_list)
@@ -482,7 +485,6 @@ def _lowerOrbitCoverage(ref_obs, dataset, sat_params, objp, coveragep, rng, chos
         if area <= coveragep * max_area and remaining >= 3:
             dropped_ids.extend(current_dropped)
             successfully_pruned.add(sat)
-        # else: failure to reduce — try another satellite
       
     # Use set for fast membership testing
     dropped_id_set = set(dropped_ids)
@@ -735,6 +737,7 @@ def downsampleData(ref_obs, dataset, sat_params, orbit_coverage, track_length, o
     def _filter_sats(candidate_list, valid_sats):
         return set(valid_sats) if candidate_list is None else set(valid_sats).intersection(candidate_list)
     
+    # Total eligable sats for each metric
     cov_sats = _filter_sats(orbit_coverage['sats'], valid_sats)
     gap_sats = _filter_sats(track_length['sats'], valid_sats)
     cnt_sats = _filter_sats(obs_count['sats'], valid_sats)
@@ -743,6 +746,7 @@ def downsampleData(ref_obs, dataset, sat_params, orbit_coverage, track_length, o
     total_gap = len(gap_sats)
     total_cnt = len(cnt_sats)
     
+    # Find current coverages
     grouped_obs = {sat: df for sat, df in ref_obs.groupby('satNo', observed=True)}
     
     coverages = {}
@@ -759,6 +763,7 @@ def downsampleData(ref_obs, dataset, sat_params, orbit_coverage, track_length, o
         if sat in cov_sats
     )
     
+    # Find current gaps
     sorted_obs = ref_obs.sort_values(['satNo', 'obTime'])
     sorted_obs['time_diff'] = sorted_obs.groupby('satNo', observed=True)['obTime'].diff()
     max_gaps = sorted_obs.groupby('satNo', observed=True)['time_diff'].max()
@@ -770,6 +775,7 @@ def downsampleData(ref_obs, dataset, sat_params, orbit_coverage, track_length, o
     gap_exceeds = max_gaps >= (track_length['p_track'] * periods_td)
     gap = gap_exceeds[list(gap_sats)].sum()
     
+    # Find current counts
     count = len([
         sat for sat in cnt_sats
         if len(grouped_obs.get(sat, [])) <= obs_count['obs_max']

@@ -6,7 +6,42 @@ import matplotlib.dates as mdates
 from datetime import datetime, timedelta
 
 
+
+class MyPDF(FPDF):
+    def header(self):
+        self.set_fill_color(0, 6, 65)
+        self.rect(x=0, y=0, w=210, h=25, style='F')
+        self.set_fill_color(195, 41, 44)
+        self.rect(x=0, y=24, w=210, h=5, style='F')
+
+        self.set_font('Times','B',18)
+        self.set_text_color(255, 255, 255)
+        self.ln(2)  # Add 2 units vertical space before/after cell
+        self.cell(0,8,'UCTP Benchmark Results', ln=True, align='C')
+        self.set_font('Times','B',16)
+        self.cell(0,10,'INSERT DATASET CODE HERE', ln=True, align='C')
+
+
+        self.image("Reverse_IH-Horizontal_VT-ARC.png", x=5, y=5, w=50)
+        self.image("SSC logo.png", x=170, y=3, w=12)
+        self.image("TAB_LAB_invert_1.png", x=185, y=3, w=20)
+        self.image("sean_explains.png", x=10, y=20, w=20)
+        self.image("TicTac.png",  x=195, y=285, w=5)
+
+        self.ln(15)  # Add space below header
+        self.set_text_color(0, 0, 0)  # Reset to black
+        #TODO: ADD SUBTITLE THAT DEFINES EXACT TYPE OF DATA IN REPORT
+
+
+# Then use it like this:
+pdf = MyPDF()
+
+
+
+
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
+
+MAX_Y = 270
 
 with open('../data/raw_results.json', 'r') as file:
     data = json.load(file)
@@ -21,35 +56,13 @@ with open('../data/raw_results.json', 'r') as file:
 title = 'UCTP Benchmark Results'
 
 
-pdf = FPDF()
-
-pdf.add_page()
+#pdf = FPDF()
 pdf.set_title(title)
 pdf.set_author('Binyamin Stivi')
 pdf.set_margins(left=25.4, top=0, right=25.4)
+pdf.add_page()
 
 
-############ TOP PAGE BANNER
-# Set fill color to red (RGB)
-pdf.set_fill_color(0, 6, 65)
-# Draw filled rectangle at (x=0, y=0), width=210mm (A4), height=20mm
-pdf.rect(x=0, y=0, w=210, h=25, style='F')  # 'F' means filled
-
-pdf.set_fill_color(195, 41, 44)
-pdf.rect(x=0, y=24, w=210, h=5, style='F')  # 'F' means filled
-
-pdf.set_font('Times','B',18)
-pdf.set_text_color(255, 255, 255)  # White text
-pdf.cell(0,8,'UCTP Benchmark Results', ln=True, align='C')
-
-pdf.image("Reverse_IH-Horizontal_VT-ARC.png", x=5, y=5, w=50)
-pdf.image("SSC logo.png", x=170, y=3, w=12)
-pdf.image("TAB_LAB_invert_1.png", x=185, y=3, w=20)
-pdf.image("sean_explains.png", x=10, y=20, w=20)
-pdf.image("TicTac.png",  x=195, y=285, w=5)
-pdf.set_text_color(0, 0, 0)  # Black text
-pdf.ln(15)  # ← Adds 15 units of vertical space
-#TODO: ADD SUBTITLE THAT DEFINES EXACT TYPE OF DATA IN REPORT
 ##### ORBIT ASSOCIATION
 
 # Set column width
@@ -65,7 +78,7 @@ pdf.cell(col_width/1.5, row_height, "Number of Orbits", border=1, align="C")
 pdf.ln(row_height)
 
 # Reset font
-pdf.set_font("Times", size=12)
+pdf.set_font("Times", size=10)
 
 # Add data rows
 for key, value in assoc.items():
@@ -74,6 +87,7 @@ for key, value in assoc.items():
     pdf.ln(row_height)
 
 x1 = pdf.get_x()
+
 
 
 
@@ -105,15 +119,18 @@ pdf.cell(col_width, row_height, str(binary["FalseNegatives"]), border=1, align="
 
 ##### State RESULTS
 pdf.set_font("Times", style="B", size=6)
-pdf.set_xy(10,85)
+pdf.set_xy(15,90)
 
 
 total_table_height = 100  # mm
 num_rows = len(states)
 row_height = total_table_height / num_rows
 
-State_label = ["Mahalanobis","MD P-Score",
-              "Pos. Error Norm", "Vel. Error Norm","Total Bias", "NEES", "NEES P-Score"]
+row_height = 5
+
+
+State_label = ["MD P-Score",
+              "Pos. Error Norm", "Vel. Error Norm","Total Bias", "NEES P-Score"]
 pdf.set_x(pdf.l_margin)
 pdf.cell(col_width/2, row_height, "Orbit", border=1, align="C")
 for label in State_label:
@@ -121,14 +138,17 @@ for label in State_label:
 pdf.ln(row_height)
 number = len(states)
 for x in range(number):
+    if pdf.get_y() > MAX_Y:
+        pdf.add_page()
+
     pdf.cell(col_width/2, row_height, str(x + 1), border=1, align="C")
     states_current = states[x]
-    pdf.cell(col_width, row_height, str(states_current["Mahalanobis Distance"]), border=1, align="C")
+    #pdf.cell(col_width, row_height, str(states_current["Mahalanobis Distance"]), border=1, align="C")
     pdf.cell(col_width, row_height, str(states_current["MD P-Score"]), border=1, align="C")
     pdf.cell(col_width, row_height, str(states_current["Position Error Norm"]), border=1, align="C")
     pdf.cell(col_width, row_height, str(states_current["Velocity Error Norm"]), border=1, align="C")
     pdf.cell(col_width, row_height, str(states_current["Total Bias"]), border=1, align="C")
-    pdf.cell(col_width, row_height, str(states_current["NEES"]), border=1, align="C")
+    #pdf.cell(col_width, row_height, str(states_current["NEES"]), border=1, align="C")
     pdf.cell(col_width, row_height, str(states_current["NEES P-Score"]), border=1, align="C")
 
 
@@ -136,28 +156,6 @@ for x in range(number):
 
 
 pdf.add_page() ############ NEW PAGE
-
-############ TOP PAGE BANNER
-# Set fill color to red (RGB)
-pdf.set_fill_color(0, 6, 65)
-# Draw filled rectangle at (x=0, y=0), width=210mm (A4), height=20mm
-pdf.rect(x=0, y=0, w=210, h=25, style='F')  # 'F' means filled
-
-pdf.set_fill_color(195, 41, 44)
-pdf.rect(x=0, y=24, w=210, h=5, style='F')  # 'F' means filled
-
-pdf.set_font('Times','B',18)
-pdf.set_text_color(255, 255, 255)  # White text
-pdf.cell(0,8,'UCTP Benchmark Results', ln=True, align='C')
-
-pdf.image("Reverse_IH-Horizontal_VT-ARC.png", x=5, y=5, w=50)
-pdf.image("SSC logo.png", x=170, y=3, w=12)
-pdf.image("TAB_LAB_invert_1.png", x=185, y=3, w=20)
-pdf.image("sean_explains.png", x=10, y=20, w=20)
-pdf.image("TicTac.png",  x=195, y=285, w=5)
-pdf.set_text_color(0, 0, 0)  # Black text
-pdf.ln(15)  # ← Adds 15 units of vertical space
-
 
 
 

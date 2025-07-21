@@ -371,7 +371,7 @@ def gauss(obs):
         rts_realpos = [r.real for r in rts if np.isreal(r) and r.real > 0]
         
         # Skip iteration if no positive real roots
-        if rts_realpos is None:
+        if not rts_realpos:
             continue
 
         # Initialize residual variables and saved state vars

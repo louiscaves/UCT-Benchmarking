@@ -1,25 +1,18 @@
 """
 Created on Mon July 2 2025
 
-@author: Binyamin J. Stivi
+@author: Binyamin J. Stivi & Louis Caves
 """
 
 import os, sys, subprocess
-
-# Change the working directory in case it was messed up
-os.chdir(os.path.dirname(os.path.abspath(__file__)))
-
 
 import numpy as np
 import pandas as pd
 import time as time
 import base64
 from libraries.dataManipulation import binTracks
-#from dataManipulation import binTracks
+from libraries.gauss import gaussSorter
 
-
-#import ipywidgets
-start_time = time.time()
 
 #initialize orekit and JVM
 import orekit
@@ -41,14 +34,114 @@ from org.orekit.propagation.analytical.tle import TLE, TLEPropagator
 from org.orekit.propagation import SpacecraftState
 from org.orekit.orbits import KeplerianOrbit
 from org.orekit.propagation.analytical.tle.generation import FixedPointTleGenerationAlgorithm
+from org.orekit.utils import IERSConventions, Constants, PVCoordinates, PVCoordinatesProvider, AbsolutePVCoordinates, TimeStampedPVCoordinates
+from org.orekit.estimation.measurements import PV
+from org.hipparchus.optim.nonlinear.vector.leastsquares import LevenbergMarquardtOptimizer
+from org.orekit.estimation.leastsquares import BatchLSEstimator
+from org.orekit.orbits import OrbitType, PositionAngleType
+from org.orekit.propagation.conversion import TLEPropagatorBuilder
+
+
 from math import radians, pi, degrees, sin, cos, sqrt, acos
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 
+def TLEGeneration(ref_obs, ref_sv):
+    def run_tle_orbit_determination(template_tle: TLE,
+                                    
+                                    pv_measurements: PV,
+                                    ):
+        """
+        Performs TLE-based orbit determination.
+
+        Args:
+            TLE (TLE):  The TLE object containing the initial TLE lines.
+            
+            pv_measurements (PV): A list of PV measurement tuples. Each tuple should
+                                    contain (AbsoluteDate, Vector3D_pos, Vector3D_vel).
+            reference_pv (tuple[Vector3D, Vector3D]): A tuple containing the reference
+                                                    position and velocity for comparison.
+        """
+        # 1. Setup Frames and Constants
+        # The TLE frame is TEME (True Equator, Mean Equinox)
+        teme_frame = FramesFactory.getTEME()
+        utc = TimeScalesFactory.getUTC()
+
+        # 2. Create the initial TLE object
+        
+        tle_epoch = template_tle.getDate()
+
+        print("--- Initial TLE ---")
+        print(template_tle.getLine1())
+        print(template_tle.getLine2())
+        print("-" * 21)
+
+        # 3. Configure the Orbit Determination
+        # We use a Levenberg-Marquardt optimizer for the least-squares problem
+        optimizer = LevenbergMarquardtOptimizer()
+        
+        # The TLE builder needs the template TLE and a generation algorithm
+        # The FixedPointTleGenerationAlgorithm is designed for this purpose
+        tle_generation_algorithm = FixedPointTleGenerationAlgorithm()
+        
+        # The TLEPropagatorBuilder is the key component that connects the TLE model
+        # to the estimation process. The 'positionScale' of 1000.0 is a tuning
+        # parameter for the orbit parameters.
+        propagator_builder = TLEPropagatorBuilder(template_tle,
+                                                PositionAngleType.MEAN,
+                                                1000.0,
+                                                tle_generation_algorithm)
+
+        # Configure the estimator
+        estimator = BatchLSEstimator(optimizer, propagator_builder)
+
+        # 4. Add Measurements to the Estimator
+        # The estimator needs a satellite object for the measurements
+        sat = ObservableSatellite(0)
 
 
-def TLEGeneration(ref_obs,ref_sv):
+        # Convert the input PV data into Orekit PV measurement objects
+        for i in range(len(pv_measurements)):
+            estimator.addMeasurement(pv_measurements[i])
+            
+
+
+
+        # The only parameters to estimate are the orbital elements, which are
+        # handled automatically by the TLEPropagatorBuilder.
+        estimator.setParametersConvergenceThreshold(1.0e-3)
+        estimator.setMaxIterations(100)
+        estimator.setMaxEvaluations(100)
+
+        # 5. Run the Estimation
+        print("\nRunning orbit determination...")
+        estimated_propagators = estimator.estimate()
+        print("Estimation complete.\n")
+
+        # 6. Get the Estimated TLE
+        # The result is a propagator, from which we can extract the new TLE
+        estimated_tle_propagator = TLEPropagator.cast_(estimated_propagators[0])
+        estimated_tle = estimated_tle_propagator.getTLE()
+        
+        print("--- Estimated TLE ---")
+        print(estimated_tle.getLine1())
+        print(estimated_tle.getLine2())
+        print("-" * 21)
+
+
+
+        # Get PV from the initial template TLE at its epoch
+        initial_propagator = TLEPropagator.selectExtrapolator(template_tle)
+        state1 = initial_propagator.propagate(tle_epoch)
+        initial_pv = state1.getPVCoordinates()
+
+        # Get PV from the final estimated TLE at its epoch
+        state2 = estimated_tle_propagator.propagate(tle_epoch)
+        final_pv = state2.getPVCoordinates()
+        return estimated_tle
+
+
     """
     Takes observations and states and makes crude TLEs out of them
     
@@ -57,18 +150,16 @@ def TLEGeneration(ref_obs,ref_sv):
         ref_sv dataframe containing all the state vectors
         
     Returns:
-       df_output dataframe containing all TLEs
+    df_output dataframe containing all TLEs
     """
-
 
     ################# GRAB FRAMES, DATA, AND GENERATE EARTH BODY
     UTC = TimeScalesFactory.getUTC()                               # Define UTC time scale.
     ECI = FramesFactory.getEME2000()                               # Define ECI reference frame.
-    GCRF = FramesFactory.getGCRF()
-    ICRF = FramesFactory.getICRF()
     ECEF = FramesFactory.getITRF(IERSConventions.IERS_2010, True)  # Define ECEF reference frame.
     TEME = FramesFactory.getTEME()                                 # Define TEME reference frame. 
     ITRF = ECEF
+    Mu = Constants.WGS84_EARTH_MU # Gravitational parameter of Earth
 
     R_earth  = Constants.WGS84_EARTH_EQUATORIAL_RADIUS             # Radius of earth
     Mu_earth = Constants.WGS84_EARTH_MU                            # Gravitational parameter of earth
@@ -76,220 +167,109 @@ def TLEGeneration(ref_obs,ref_sv):
 
     earth = OneAxisEllipsoid(R_earth, f_earth, ITRF)                  # Create earth here.
 
-    #ref_obs = pd.read_csv('./data/ref_obs.csv')
-    #ref_obs['obTime'] = pd.to_datetime(ref_obs['obTime'] )
-    #ref_sv = pd.read_csv('./data/ref_orbits.csv')
-    #ref_sv['epoch'] = pd.to_datetime(ref_sv['epoch'] )
-
-    #df = pd.read_csv('./data/ref_obs.csv')
-
-
-
     binned, _ = binTracks(ref_obs, ref_sv)
 
-
     df_output = pd.DataFrame(columns=['NORAD_ID', 'TLE1', 'TLE2',
-                                    'meanMotion', 'semiMajorAxis', 'eccentricity', 
-                                    'inclination', 'raan', 'epoch', 'bStar', 'meanMotionDot',
-                                    'meanMotionDDot', 'origObjectId'
-                                    ])
+                                'meanMotion', 'semiMajorAxis', 'eccentricity', 
+                                'inclination', 'raan', 'epoch', 'bStar', 'meanMotionDot',
+                                'meanMotionDDot', 'origObjectId'
+                                ])
 
-    GEO_check = 82800 # 23 hours in seconds 
+    
+    IODresults = gaussSorter(binned[:2])
+    # Find the states from the data
+    # Pull the tuplet for each satellite
+    for j in range(len(IODresults)):
+        IODresult = IODresults[j]
+        # Pull the state data from each tuplet
+        IODstates1 = IODresult[2]
+        # Save the states
+        states1 = pd.DataFrame(IODstates1["state"].tolist(), columns=["x", "y", "z", "xvel", "yvel", "zvel"])
+        # Save to csvs
+        states1.to_csv("states1.csv", index=False)
+        IODstates1.to_csv("GaussDF1.csv", index = False)
 
-    ################### GENERATE STATIC TLE TEMPLATE
-    templateLine1 = "1 99999U 23001A   25160.00000000  .00000000  00000-0  00000-0 0  9999"
-    templateLine2 = "2 99999  98.0000 000.0000 0001000 000.0000 000.0000 15.00000000  9999"
-    # Create TLE template
-    templateTLE = TLE(templateLine1, templateLine2)
-
-    fixedPoint = FixedPointTleGenerationAlgorithm() # convert propagated state to TLE
-
-    ########### START OF LOOP
-    for j in range(len(binned)):
-        satno = binned[j][0]
-        period = binned[j][1] # Grab Observation Window
-        dataframe = binned[j][2]
-
-        if period > GEO_check:
-            min_ob_win = 21600 # 6 hours
-        else:
-            min_ob_win = 60
-        
-
-        ################ Get the first, middle, and end of Observation window
-        obs_num= list(range(dataframe.shape[0]))
-
-        z = obs_num[-1]
-        y = obs_num[len(obs_num) // 2]
-        x = obs_num[0]
-        loop = [x,y,z]
-        ft = dataframe.iloc[[x, y, z]]
+        IODstates1
 
 
-        ################## GRAB TIME OF OBSERVATIONS
+        ################### GENERATE STATIC TLE TEMPLATE
+        templateLine1 = "1 99999U 23001A   25160.00000000  .00000000  00000-0  00000-0 0  9999"
+        templateLine2 = "2 99999  98.0000 000.0000 0001000 000.0000 000.0000 15.00000000  9999"
+        # Create TLE template
+        templateTLE = TLE(templateLine1, templateLine2)
+
+        fixedPoint = FixedPointTleGenerationAlgorithm() # convert propagated state to TLE
+
+
+        # Get the first date and state vector to make initial TLE
+        first_date = IODstates1.loc[0,'obTime']
+        first_date = first_date[1] 
+
+        first_state_vector =  IODstates1.loc[0,'state'] # Assuming state is a list of [x, y, z, vx, vy, vz]
+
+        target_frame = FramesFactory.getEME2000()
         utc = TimeScalesFactory.getUTC()
-        dates = []
-        for i in range(len(loop)):
-            date = pd.to_datetime(ft.at[loop[i],'obTime'])
-            absdate = AbsoluteDate(date.year, date.month, date.day,
-                                date.hour, date.minute, date.second + date.microsecond / 1e6,
-                                utc)
-            dates.append(absdate)
+        first_date = pd.to_datetime(first_date)
+        absdate = AbsoluteDate(first_date.year, first_date.month, first_date.day,
+                            first_date.hour, first_date.minute, first_date.second + first_date.microsecond / 1e6,
+                            utc)
 
-        ############ CHECK TO SEE IF OBSERVATION WINDOW IS LONG ENOUGH
-        delta_t_seconds = dates[2].durationFrom(dates[0])  # date2 - date1
-        #print(delta_t_seconds)
-        
-        n = 0 
-        while delta_t_seconds < min_ob_win:
-            #Window is too short
-            #print('Window is short!')
-            ######### COMBINE 2 WINDOWS TO MAKE A LONGER WINDOW
-            #Check to see if another window is available
-            n += 1
-            if j+n >= len(binned):
-                break # PPrevents going over the indexing
+        x, y, z, vx, vy, vz = first_state_vector
 
-            sat_check = binned[j+n][0]
-            if j != len(binned) and satno == sat_check:
-                dataframe = pd.concat([dataframe,binned[j+n][2] ], axis = 0)
-                dataframe = dataframe.sort_values('obTime').reset_index(drop=True)
-                #print('Dataframes Stacked')
+        position_initial = Vector3D(float(x)*1000, float(y)*1000, float(z)*1000)
+        velocity_initial = Vector3D(float(vx)*1000, float(vy)*1000, float(vz)* 1000)
 
-                ################ Get the first, middle, and end of Observation window
-                obs_num= list(range(dataframe.shape[0]))
-                z = obs_num[-1]
-                y = obs_num[len(obs_num) // 2]
-                x = obs_num[0]
-                loop = [x,y,z]
-                ft = dataframe.iloc[[x, y, z]]
-
-                ################## GRAB TIME OF OBSERVATIONS
-                utc = TimeScalesFactory.getUTC()
-                dates = []
-                for i in range(len(loop)):
-                    date = pd.to_datetime(ft.at[loop[i],'obTime'])
-                    absdate = AbsoluteDate(date.year, date.month, date.day,
-                                        date.hour, date.minute, date.second + date.microsecond / 1e6,
-                                        utc)
-                    dates.append(absdate)
-                delta_t_seconds = dates[2].durationFrom(dates[0])  # date2 - date1
-                #print(delta_t_seconds)
-            else:
-                continue
-        #print('dataframe made')
-        
-        #print(ft.origObjectId)
-
-        obs_sat = ObservableSatellite(1) 
-
-        ############## GRAB AZIMUTH, ELEVATION, AND SIGMA FOR BOTH
-        azimuth = []
-        elevation =[]
-        ground_station = []
-        for i in range(len(loop)):
-            ################## GRAB STATION POSITION
-            LAT = radians(ft.at[loop[i],'senlat'])
-            LON = radians(ft.at[loop[i],'senlon'])
-            ALT = float(ft.at[loop[i],'senalt'] * 1000)
-
-            ########## CREATE GROUND STATION  AND SATELLITE FOR OREKIT
-            ITRF = FramesFactory.getITRF(IERSConventions.IERS_2010, True)  # Define ECEF reference frame.
-            station_coord = GeodeticPoint(LAT, LON, ALT)
-
-            station_frame = TopocentricFrame(earth, station_coord, "Marie_" + str(i))
-
-            # Create the ground station.
-            ground_station.append(GroundStation(station_frame)) 
-            azimuth.append(float(ft.at[loop[i],'azimuth']))
-            elevation.append(float(ft.at[loop[i],'elevation']))
-
-
-
-        ############### FORMAT ANGLUAR VALUES FOR OREKIT
-
-        # Median sigma of 0.3750 arc seconds. Comes from Alex's research:
-        # Check "Smear Explanation, Results, Documentation" on google drive
-
-        sigma = [0.000001818051304,0.000001818051304] #Sigma in Radians
-        #sigma = [1.0,1.0] #Sigma in Radians
-
-        baseW  = [1.0, 1.0]
-
- 
-        AzEl1 = AngularAzEl(ground_station[0], dates[0], 
-                            [float(np.radians(azimuth[0])), float(np.radians(elevation[0]))], sigma, baseW, obs_sat)
-        AzEl2 = AngularAzEl(ground_station[1],  dates[1], 
-                            [float(np.radians(azimuth[1])), float(np.radians(elevation[1]))], sigma, baseW, obs_sat)
-        AzEl3 = AngularAzEl(ground_station[2],  dates[2], 
-                            [float(np.radians(azimuth[2])), float(np.radians(elevation[2]))], sigma, baseW, obs_sat)
-
-
-        ##################### CALCULATE IOD
-        Mu = Constants.WGS84_EARTH_MU # Gravitational parameter of Earth
-        gooding = IodGooding(Mu)
-        try:
-            IOD = gooding.estimate(ECI, AzEl1, AzEl2, AzEl3)
-            Results = IOD.getPVCoordinates()
-        except orekit.JavaError as e:
-            print('no IOD Found')
-            continue
-
-        # Grab Osc. Keplerian elements
-        cartesianOrbit = CartesianOrbit(Results, ECI, dates[1], Mu)
-        keplerElements = OrbitType.KEPLERIAN.convertType(SpacecraftState(cartesianOrbit, 1.0).getOrbit())
-        #print(keplerElements)
-        #print(cartesianOrbit)
-
-        #GENERATE TLE using OREKIT 
+        TS_PV_initial = TimeStampedPVCoordinates(absdate,  position_initial, velocity_initial)
+        IOD = CartesianOrbit(TS_PV_initial, target_frame, Mu_earth)
         IOD_STATE = SpacecraftState(IOD)
-        try:
-            IOD_TLE = TLE.stateToTLE(IOD_STATE, templateTLE, fixedPoint)
+        IOD_TLE = TLE.stateToTLE(IOD_STATE, templateTLE, fixedPoint)
+
+
+        PV_ALL = IODstates1['state']
+        epoch_ALL = IODstates1['obTime']
+        measurements = []
+
+        for i in range(len(PV_ALL)):
+            position = Vector3D(PV_ALL[i][0]*1000, PV_ALL[i][1]*1000, PV_ALL[i][2]*1000)
+            #print(position)
+            velocity = Vector3D(PV_ALL[i][3]*1000, PV_ALL[i][4]*1000, PV_ALL[i][5]*1000)
+            #print(velocity)
+
+            # Create TimeStampedPVCoordinates for each epoch
+            epoch = pd.to_datetime(epoch_ALL[i][1])  # Assuming epoch_ALL[i] is a list with timestamps
+            absdate = AbsoluteDate(epoch.year, epoch.month, epoch.day,
+                                epoch.hour, epoch.minute, epoch.second + epoch.microsecond / 1e6,
+                                UTC)
+            
+            #TS_PV = TimeStampedPVCoordinates(absdate, position, velocity)
+            
+            measurement = PV(absdate, position, velocity, 10.0, 1.0, 1.0, ObservableSatellite(0))
+            
+            measurements.append(measurement)
+            # Process the measurement as needed (e.g., store it in a list or DataFrame)
+            
+        try: # Run the TLE-based orbit determination to refine the TLE
+            TLE_Batch = run_tle_orbit_determination(IOD_TLE, measurements)
         except orekit.JavaError as e:
-            print('IOD was unusable')
-            continue
+            print('Error in Batch Filter:', e)
+            print('Using IOD as TLE.')
+            TLE_Batch = IOD_TLE
+
+
 
         ########### ADD RESULTS TO OUTPUT
-        ID = str(satno) + str(dates[0]) + str(dates[2])
-        ID_encode = base64.b64encode(ID.encode('utf-8'))
-        ID_string = ID_encode.decode('utf-8')
-        df_output.loc[j,'origObjectId'] = ID_string
-        df_output.loc[j,'NORAD_ID'] = satno   
-        df_output.loc[j,'TLE1'] = TLE.getLine1(IOD_TLE)
-        df_output.loc[j,'TLE2'] = TLE.getLine2(IOD_TLE)
-        df_output.loc[j,'meanMotion'] = TLE.getMeanMotion(IOD_TLE)
-        df_output.loc[j,'semiMajorAxis'] = TLE.computeSemiMajorAxis(IOD_TLE)
-        df_output.loc[j,'eccentricity'] = TLE.getE(IOD_TLE)
-        df_output.loc[j,'inclination'] = TLE.getI(IOD_TLE)
-        df_output.loc[j,'raan'] = TLE.getRaan(IOD_TLE)
-        df_output.loc[j,'epoch'] = TLE.getDate(IOD_TLE)
-        df_output.loc[j,'bStar'] = TLE.getBStar(IOD_TLE)
-        df_output.loc[j,'meanMotionDot'] = TLE.getMeanMotionFirstDerivative(IOD_TLE)
-        df_output.loc[j,'meanMotionDDot'] = TLE.getMeanMotionSecondDerivative(IOD_TLE)
-
-
+        df_output.loc[j,'origObjectId'] = str(IODstates1['stateID'][0]) + str(IODstates1['stateID'].tail(1))
+        df_output.loc[j,'NORAD_ID'] = IODresult[0]   
+        df_output.loc[j,'TLE1'] = TLE.getLine1(TLE_Batch)
+        df_output.loc[j,'TLE2'] = TLE.getLine2(TLE_Batch)
+        df_output.loc[j,'meanMotion'] = TLE.getMeanMotion(TLE_Batch)
+        df_output.loc[j,'semiMajorAxis'] = TLE.computeSemiMajorAxis(TLE_Batch)
+        df_output.loc[j,'eccentricity'] = TLE.getE(TLE_Batch)
+        df_output.loc[j,'inclination'] = TLE.getI(TLE_Batch)
+        df_output.loc[j,'raan'] = TLE.getRaan(TLE_Batch)
+        df_output.loc[j,'epoch'] = TLE.getDate(TLE_Batch)
+        df_output.loc[j,'bStar'] = TLE.getBStar(TLE_Batch)
+        df_output.loc[j,'meanMotionDot'] = TLE.getMeanMotionFirstDerivative(TLE_Batch)
+        df_output.loc[j,'meanMotionDDot'] = TLE.getMeanMotionSecondDerivative(TLE_Batch)
+    print(df_output)
     return df_output
-
-
-
-
-
-###################### COMAPRE RESULTS WITH UDL
-'''
-data = pd.read_csv('./data/ref_orbits.csv')
-Truth_position = Vector3D(float(data.at[0,'xpos'] * 1000), float(data.at[0,'ypos'] * 1000), float(data.at[0,'zpos'] * 1000))
-Truth_velocity = Vector3D(float(data.at[0,'xvel'] * 1000), float(data.at[0,'yvel'] * 1000), float(data.at[0,'zvel'] * 1000))
-truth_pv = PVCoordinates(Truth_position, Truth_velocity)
-
-
-date = pd.to_datetime(data.at[0,'epoch'])
-absdate = AbsoluteDate(date.year, date.month, date.day,
-                    date.hour, date.minute, date.second + date.microsecond / 1e6,
-                    utc)
-
-
-
-cartesianOrbit_true = CartesianOrbit(truth_pv, ECI, absdate, Mu)
-keplerElements_true = OrbitType.KEPLERIAN.convertType(SpacecraftState(cartesianOrbit_true, 1.0).getOrbit())
-print(keplerElements_true)
-'''

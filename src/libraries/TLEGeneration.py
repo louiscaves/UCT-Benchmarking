@@ -176,7 +176,7 @@ def TLEGeneration(ref_obs, ref_sv):
                                 ])
 
     
-    IODresults = gaussSorter(binned[168:170])
+    IODresults = gaussSorter(binned[:2]) #Remove limiting 2 once testing is done
     # Find the states from the data
     # Pull the tuplet for each satellite
     for j in range(len(IODresults)):

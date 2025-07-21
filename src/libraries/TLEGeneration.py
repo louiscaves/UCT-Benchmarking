@@ -176,21 +176,30 @@ def TLEGeneration(ref_obs, ref_sv):
                                 ])
 
     
-    IODresults = gaussSorter(binned[:2])
+    IODresults = gaussSorter(binned[168:170])
     # Find the states from the data
     # Pull the tuplet for each satellite
     for j in range(len(IODresults)):
         IODresult = IODresults[j]
         # Pull the state data from each tuplet
         IODstates1 = IODresult[2]
-        # Save the states
-        states1 = pd.DataFrame(IODstates1["state"].tolist(), columns=["x", "y", "z", "xvel", "yvel", "zvel"])
-        # Save to csvs
-        states1.to_csv("states1.csv", index=False)
-        IODstates1.to_csv("GaussDF1.csv", index = False)
-
-        IODstates1
-
+        
+        if IODstates1.shape[0] == 0:
+            # No state found
+            df_output.loc[j,'origObjectId'] = None
+            df_output.loc[j,'NORAD_ID'] = None 
+            df_output.loc[j,'TLE1'] = None
+            df_output.loc[j,'TLE2'] = None
+            df_output.loc[j,'meanMotion'] = None
+            df_output.loc[j,'semiMajorAxis'] = None
+            df_output.loc[j,'eccentricity'] = None
+            df_output.loc[j,'inclination'] = None
+            df_output.loc[j,'raan'] = None
+            df_output.loc[j,'epoch'] = None
+            df_output.loc[j,'bStar'] = None
+            df_output.loc[j,'meanMotionDot'] = None
+            df_output.loc[j,'meanMotionDDot'] = None
+            continue
 
         ################### GENERATE STATIC TLE TEMPLATE
         templateLine1 = "1 99999U 23001A   25160.00000000  .00000000  00000-0  00000-0 0  9999"
@@ -271,5 +280,4 @@ def TLEGeneration(ref_obs, ref_sv):
         df_output.loc[j,'bStar'] = TLE.getBStar(TLE_Batch)
         df_output.loc[j,'meanMotionDot'] = TLE.getMeanMotionFirstDerivative(TLE_Batch)
         df_output.loc[j,'meanMotionDDot'] = TLE.getMeanMotionSecondDerivative(TLE_Batch)
-    print(df_output)
     return df_output

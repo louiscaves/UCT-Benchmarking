@@ -124,6 +124,7 @@ def _compute_MD(truth, estimation):
         
     """
 
+    # Error handling
     if truth.shape[0] != estimation.shape[0]:
         raise ValueError("Inputs must have same number of vectors.")
 
@@ -132,6 +133,7 @@ def _compute_MD(truth, estimation):
     x_est = estimation[state_cols].values
     MD = np.zeros(len(x_true))
 
+    # Compute MD
     for i in range(len(x_true)):
         delta = x_est[i] - x_true[i]
         cov = truth['cov_matrix'].iloc[i] + estimation['cov_matrix'].iloc[i]
@@ -161,6 +163,7 @@ def _compute_NEES(truth, estimation):
         
     """
 
+    # Error handling
     if truth.shape[0] != estimation.shape[0]:
         raise ValueError("Inputs must have same number of vectors.")
 
@@ -169,6 +172,7 @@ def _compute_NEES(truth, estimation):
     x_est = estimation[state_cols].values
     NEES = np.zeros(len(x_true))
 
+    # Compute NEES
     for i in range(len(x_true)):
         delta = x_est[i] - x_true[i]
         cov = estimation['cov_matrix'].iloc[i]
@@ -182,6 +186,7 @@ def _compute_NEES(truth, estimation):
     return NEES
 
 def _safe_inverse_psd(cov, tol=1e-10):
+    # Helper function to perform near-singular inverses
     cov_inv = np.linalg.pinv(cov)
     cov_inv = (cov_inv + cov_inv.T) / 2  # enforce symmetry
     eigvals, eigvecs = np.linalg.eigh(cov_inv)

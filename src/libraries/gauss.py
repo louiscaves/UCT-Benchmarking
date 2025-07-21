@@ -591,6 +591,10 @@ def processData(args):
     # Call Gauss' method for the current observation dataframe
     states = gauss(obs)
 
+    # If no states found, return empty
+    if states.empty:
+        return (satNo, obs, pd.DataFrame())
+
     # Cull the states based on semi major axis
     states_culled = cullStates(states)
 

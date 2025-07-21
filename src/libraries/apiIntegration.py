@@ -92,11 +92,13 @@ def UDLQuery(token, service, params, count=False, history=False):
         HTTPError: If query fails.
     """
     
+    # Error handling
     _supressWarn()
     
     if not (isinstance(token,str) and isinstance(service,str) and isinstance(params,dict) and isinstance(count,bool) and isinstance(history,bool)):
         raise TypeError(f"Expected (string, string, dict, bool, bool), got ({type(token).__name__}, {type(service).__name__}, {type(params).__name__}, {type(count).__name__}, {type(history).__name__}) instead.")
     
+    # Set up params for call
     basicAuth = "Basic " + token
 
     url = "https://unifieddatalibrary.com/udl/" + service.lower()
@@ -105,13 +107,22 @@ def UDLQuery(token, service, params, count=False, history=False):
     if count:
         url = url + "/count"
     
+    # Call
     resp = requests.get(url, 
                           headers={'Authorization':basicAuth}, 
                           params=params,
                           verify=False)
     
+    # If call worked, return data
     if resp.status_code != 200:
-        raise requests.exceptions.HTTPError(resp, "Query failed; double-check login info, service, and parameters.")
+        if resp.status_code == 400:
+            raise requests.exceptions.HTTPError(resp, "Query failed due to bad parameters.")
+        elif resp.status_code == 401:
+            raise requests.exceptions.HTTPError(resp, "Query failed due to invalid login.")
+        elif resp.status_code == 500:
+            raise requests.exceptions.HTTPError(resp, "Query failed due to internal error; if UDL isn't down, likely a time-out for excessive data request.")
+        else:
+            raise requests.exceptions.HTTPError(resp, "Query failed for unknown reason.")
     
     if not count:
         return pd.DataFrame(resp.json())
@@ -132,6 +143,8 @@ def TLEToSV(line1,line2):
     Raises:
         TypeError: If inputs are not strings.
     '''
+    
+    # Error handling
     if not all(isinstance(var, str) for var in [line1, line2]):
         raise TypeError(f"TLE lines must be strings, got types {type(line1).__name__} and {type(line2).__name__} instead.")
 
@@ -178,37 +191,39 @@ def parseTLE(line1, line2):
         TypeError: If inputs are not strings.
     """
     
+    # Error handling
     if not all(isinstance(var, str) for var in [line1, line2]):
         raise TypeError(f"TLE lines must be strings, got types {type(line1).__name__} and {type(line2).__name__} instead.")
     
     TLE = line1 + " " + line2
     lines = TLE.split()
 
+    # Fix potential lack of end values (thanks Orekit)
     if len(lines) > 17:
         lines = lines[:16] + [''.join(lines[16:]).replace(' ', '0')]
-    try:
-        elset = {
-            'NORAD_ID': int(lines[1][0:-1]),
-            'classification': lines[1][-1],
-            'COSPAR_ID': lines[2],
-            'BC': float(re.sub(r'^([+-]?)(\d{5})([+-]\d)$', r'\g<1>0.\g<2>e\g<3>', lines[4])),
-            'n_ddot': float(re.sub(r'^([+-]?)(\d{5})([+-]\d)$', r'\g<1>0.\g<2>e\g<3>', lines[5])) if lines[5] != '00000-0' else 0.0,
-            'B_star': float(re.sub(r'^([+-]?)(\d{5})([+-]\d)$', r'\g<1>0.\g<2>e\g<3>', lines[6])) if lines[6] != '00000-0' else 0.0,
-            'ephemeris_type': int(lines[7]),
-            'elset_num': int(lines[8][0:-1]),
-            'inclination': float(lines[11]),
-            'RAAN': float(lines[12]),
-            'eccentricity': float(lines[13])/(10**7),
-            'perigee': float(lines[14]),
-            'mean_anomaly': float(lines[15]),
-            'mean_motion': float(lines[16][0:11]),
-            'rev_num': int(lines[16][11:-1]),
-            'line1': line1,
-            'line2': line2
-            }
-    except ValueError:
-        print("Death")
+    
+    # TLE parsing
+    elset = {
+        'NORAD_ID': int(lines[1][0:-1]),
+        'classification': lines[1][-1],
+        'COSPAR_ID': lines[2],
+        'BC': float(re.sub(r'^([+-]?)(\d{5})([+-]\d)$', r'\g<1>0.\g<2>e\g<3>', lines[4])),
+        'n_ddot': float(re.sub(r'^([+-]?)(\d{5})([+-]\d)$', r'\g<1>0.\g<2>e\g<3>', lines[5])) if lines[5] != '00000-0' else 0.0,
+        'B_star': float(re.sub(r'^([+-]?)(\d{5})([+-]\d)$', r'\g<1>0.\g<2>e\g<3>', lines[6])) if lines[6] != '00000-0' else 0.0,
+        'ephemeris_type': int(lines[7]),
+        'elset_num': int(lines[8][0:-1]),
+        'inclination': float(lines[11]),
+        'RAAN': float(lines[12]),
+        'eccentricity': float(lines[13])/(10**7),
+        'perigee': float(lines[14]),
+        'mean_anomaly': float(lines[15]),
+        'mean_motion': float(lines[16][0:11]),
+        'rev_num': int(lines[16][11:-1]),
+        'line1': line1,
+        'line2': line2
+        }
 
+    # Format epoch year correctly
     year = int(lines[3][0:2])
     if year > 56:
         year += 1900
@@ -249,20 +264,24 @@ def spacetrackQuery(token, params, request="satcat", controller='basicspacedata'
         HTTPError: If login or query fails.
     """
     
+    # Error handling
     _supressWarn()
     
     if not (isinstance(token,dict) and isinstance(controller,str) and isinstance(params,dict) and isinstance(request,str)):
         raise TypeError(f"Expected (dict, dict, string, string), got ({type(token).__name__}, {type(params).__name__}, {type(request).__name__}, {type(controller).__name__}) instead.")
     
+    # Set up query params
     uriBase = "https://www.space-track.org"
     requestLogin = "/ajaxauth/login"
     requestCmdAction = "/" + controller + "/query" 
     requestFind = "/class/" + request
     requestFind.join(f"/{k.upper()}/{v}" for k, v in params.items())
     
+    # Spacetrack requires lowercase
     if any(k.lower() == "format" for k in params):
         params = {k: v for k,v in params.items() if k.lower() != "format"}
 
+    # Perform query
     with requests.Session() as session:
         resp = session.post(uriBase + requestLogin, data = token)
         if resp.status_code != 200:
@@ -298,13 +317,16 @@ def discoswebQuery(token, params, data='objects', version=2):
         HTTPError: If login or query fails.
     """
     
+    # Error handling
     if not (isinstance(token,str) and isinstance(data,str) and isinstance(params,str) and isinstance(version,int)):
         raise TypeError(f"Expected (string, string, string, int), got ({type(token).__name__}, {type(params).__name__}, {type(data).__name__}, {type(version).__name__}) instead.")
     
+    # Set up query
     URL = 'https://discosweb.esoc.esa.int'
     
     auth = {'Authorization': f'Bearer {token}', 'DiscosWeb-Api-Version':  str(version)}
     
+    # Perform query
     resp = requests.get(
         f'{URL}/api/{data}',
         headers=auth,
@@ -346,9 +368,11 @@ def celestrakQuery(params, table='gp'):
         HTTPError: If query fails.
     """
     
+    # Error handling
     if not (isinstance(params,dict) and isinstance(table,str)):
         raise TypeError(f"Expected (dict, string), got ({type(params).__name__}, {type(table).__name__}) instead.")
     
+    # Set up query
     if table.lower() == "satcat":
         URL = 'https://celestrak.org/satcat/records.php'
     else:
@@ -358,6 +382,7 @@ def celestrakQuery(params, table='gp'):
     
     params["FORMAT"] = "JSON"
     
+    # Perform query
     resp = requests.get(
         URL,
         params=params,
@@ -409,12 +434,15 @@ async def _asyncUDLQuery(token, service, params, count=False, history=False):
     """
     Async version of UDLQuery using aiohttp.
     """
+    
+    # Error handling
     if not (isinstance(token, str) and isinstance(service, str) and
             isinstance(params, dict) and isinstance(count, bool) and isinstance(history, bool)):
         raise TypeError(f"Expected (string, string, dict, bool, bool), got "
                         f"({type(token).__name__}, {type(service).__name__}, "
                         f"{type(params).__name__}, {type(count).__name__}, {type(history).__name__})")
 
+    # Form query params
     base_url = "https://unifieddatalibrary.com/udl/"
     url = base_url + service.lower()
     if history:
@@ -424,6 +452,7 @@ async def _asyncUDLQuery(token, service, params, count=False, history=False):
 
     headers = {"Authorization": "Basic " + token}
 
+    # Perform async query
     async with aiohttp.ClientSession() as session:
         async with session.get(url, headers=headers, params=params, ssl=False) as response:
             if response.status != 200:
@@ -431,17 +460,18 @@ async def _asyncUDLQuery(token, service, params, count=False, history=False):
                     request_info=response.request_info,
                     history=response.history,
                     status=response.status,
-                    message="Query failed; double-check login info, service, and parameters."
+                    message="Query failed. Common status codes: 400 - bad params, 401 - invalid login, 500 - internal error (UDL down or time-out)."
                 )
             data = await response.json()
             return data if count else pd.DataFrame(data)
 
 async def _batchUDLQuery(token, service, params_list, dt=1.0, count=False, history=False):
     """
-    Internal wrapper for multiple _asyncUDLQuery() calls
+    Internal wrapper for _asyncUDLQuery() that performs the asyncio calls.
     """
     results = []
 
+    # This is used to enforce rate limit
     async def limited_query(index, params):
         await asyncio.sleep(index * dt)
         return await _asyncUDLQuery(token, service, params, count, history)
@@ -471,6 +501,7 @@ def asyncUDLBatchQuery(token, service, params_list, dt=0.1, count=False, history
         TypeError: If input types are incorrect.
         ClientResponseError: If a query fails.
     """
+    # Try-Except to handle certain Python clients which already run an async loop
     try:
          asyncio.get_running_loop()
     except RuntimeError:

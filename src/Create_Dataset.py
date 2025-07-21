@@ -20,16 +20,8 @@ from libraries.timerClass import Timer
 from libraries.dataManipulation import binTracks
 
 from libraries.TLEGeneration import TLEGeneration
-# import 
 
 # === Define Functions ===
-
-# Function to authenticate access to UDL
-# Function to get Obs according to selections
-# Function to get Reference State Vectors
-# Function to verify occurance of satNo in both Obs and Reference State Vectors
-# Function to select dataset
-# Function to decorrelate Obs
 
 # === Main Execution Block ===
 
@@ -102,6 +94,9 @@ if __name__ == "__main__":
     t.mark('Data Collection')
     svTruthData = unitConversion(svTruthData)
     t.mark('Unit Conversion')
+    
+    # Perform TLE generation
+    #TLETruthData = TLEGeneration(obsTruthData, svTruthData)
 
 
     binned, _ = binTracks(obsTruthData, svTruthData)

@@ -15,7 +15,15 @@ def generateTriplets(obs):
     triplets whose angular separations satisfy the thresholds are saved.
 
     INPUTS
-    n :  the number of observations
+    obs :  dataframe containing the angular observations and epochs for that satellite, 
+    relevant column titles include:
+        --> "satNo" :  int of the NORAD ID
+        --> "obTime" :  string of the observation epoch
+        --> "ra" :  right ascension (deg)
+        --> "declination" :  declination (deg)
+        --> "senlon" :  sensor longitude (deg)
+        --> "senlat" :  sensor latitude (deg)
+        --> "senalt" :  sensor altitude (km)
 
     OUTPUTS
     triplets :  a list of triplet indices (in list format) that correspond to 
@@ -615,7 +623,7 @@ def gaussSorter(data, n_processors = mp.cpu_count()):
     data :  list of tuples of form (satNo, period, observation dataframe)
     --> satNo :  int of the NORAD ID
     --> period :  float of the satellites orbit period
-    --> observation dataframe :  dataframe containg the angular observations and epochs 
+    --> observation dataframe :  dataframe containing the angular observations and epochs 
     for that satellite, relevant column titles include:
         --> "satNo" :  int of the NORAD ID
         --> "obTime" :  string of the observation epoch

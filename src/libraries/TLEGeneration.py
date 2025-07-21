@@ -187,7 +187,7 @@ def TLEGeneration(ref_obs, ref_sv):
         if IODstates1.shape[0] == 0:
             # No state found
             df_output.loc[j,'origObjectId'] = None
-            df_output.loc[j,'NORAD_ID'] = None 
+            df_output.loc[j,'NORAD_ID'] = IODresult[0]   
             df_output.loc[j,'TLE1'] = None
             df_output.loc[j,'TLE2'] = None
             df_output.loc[j,'meanMotion'] = None

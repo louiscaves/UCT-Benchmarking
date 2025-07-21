@@ -5,7 +5,11 @@ import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
 from datetime import datetime, timedelta
 
-
+'''
+This script generates a PDF report for UCTP benchmark results.
+It includes orbit association results, binary observation metrics,  
+state results, and residual analysis for reference and candidate orbits.
+'''
 
 class MyPDF(FPDF):
     def header(self):
@@ -212,7 +216,7 @@ pdf.set_xy(10,115)
 total_table_height = 100  # mm
 num_rows = len(residual_ref)
 row_height = total_table_height / num_rows
-
+row_height = 5
 residual_ref_label = ["RMSE","Mean",
               "std"]
 pdf.set_x(pdf.l_margin)
@@ -222,6 +226,8 @@ for label in residual_ref_label:
 pdf.ln(row_height)
 number = len(residual_ref)
 for x in range(number):
+    if pdf.get_y() > MAX_Y:
+        pdf.add_page()
     pdf.cell(col_width/2, row_height, str(x + 1), border=1, align="C")
     residual_ref_current = residual_ref[x]
     pdf.cell(col_width, row_height, str(residual_ref_current["RMSE"]), border=1, align="C")
@@ -279,24 +285,57 @@ pdf.set_font("Arial", size=12)
 pdf.image(graph_filename, x=100, y=40, w=100)
 
 
+######### Residual Bar Graph
+
+mean = []
+std = []
+for i in range(len(residual_cand)):
+    mean.append(residual_cand[i]["Mean"])
+    std.append(residual_cand[i]["std"])
+
+plt.bar(range(number), mean, yerr=std, capsize=5, color='skyblue', edgecolor='black')
+
+
+# Add labels
+plt.ylabel('Rad')
+plt.title('Mean Canidate Residuals with Standard Deviation')
+
+plt.grid(True, axis='y', linestyle='--', alpha=0.7)
+plt.tight_layout()
+
+
+graph_filename = "graph_mean.png"
+plt.savefig(graph_filename)
+plt.close()
+
+# Step 2: Insert the image into a PDF with FPDF
+pdf.set_font("Arial", size=12)
+
+# Insert the graph image (you can adjust x, y, w, h for position and size)
+pdf.image(graph_filename, x=100, y=120, w=100)
+
+
+
+
 pdf.set_font("Times", style="B", size=6)
-pdf.set_xy(110,115)
 
 
-total_table_height = 100  # mm
+total_table_height = 100  
 num_rows = len(residual_cand)
 row_height = total_table_height / num_rows
-
+row_height = 5
 residual_cand_label = ["RMSE","Mean",
               "std"]
 
-pdf.set_xy(110,115)
+pdf.set_xy(110,200)
 pdf.cell(col_width/2, row_height, "Orbit", border=1, align="C")
 for label in residual_cand_label:
     pdf.cell(col_width, row_height, label, border=1, align="C")    
 pdf.ln(row_height)
 number = len(residual_cand)
 for x in range(number):
+    if pdf.get_y() > MAX_Y:
+        pdf.add_page()
     pdf.set_x(110)
     pdf.cell(col_width/2, row_height, str(x + 1), border=1, align="C")
     residual_cand_current = residual_cand[x]
@@ -304,6 +343,10 @@ for x in range(number):
     pdf.cell(col_width, row_height, str(residual_cand_current["Mean"]), border=1, align="C")
     pdf.cell(col_width, row_height, str(residual_cand_current["std"]), border=1, align="C")
     pdf.ln(row_height)
+
+
+
+
 
 
 pdf.output('report.pdf', 'F')

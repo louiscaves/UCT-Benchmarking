@@ -497,7 +497,64 @@ def datetime2AbsDate(datetime_obj,utc):
         utc
     )
 
+def orbit2OE(input1, input2):
+    """
+    Convert position and velocity vectors into Keplerian orbital elements using Orekit.
 
+    Parameters:
+    - input 1: State vector (6x1 numpy array) OR TLE line1 (str)
+    - input 2: epoch (datetime) or TLE line2 (str)
+
+    Returns:
+    - Keplerian Orbital Elements (dict): Dictionary containing the orbital elements 'Semi-Major Axis', 'Eccentricity', 'Inclination', 'RAAN', 'Argument of Perigee', and 'Mean Anomaly'. Units are km and degrees as appropriate.
+    - Period (float): Orbital Period in seconds
+    """
+
+
+    from org.orekit.frames import FramesFactory
+    from org.orekit.orbits import KeplerianOrbit
+    from org.orekit.time import AbsoluteDate, TimeScalesFactory
+    from org.orekit.utils import PVCoordinates
+    from org.hipparchus.geometry.euclidean.threed import Vector3D
+    from org.orekit.orbits import CartesianOrbit
+    from org.orekit.utils import Constants
+    from org.orekit.propagation.analytical.tle import TLE, TLEPropagator
+    from org.orekit.propagation.analytical.tle.generation import FixedPointTleGenerationAlgorithm
+
+    import numpy as np
+
+    utc = TimeScalesFactory.getUTC()
+
+    if isinstance(input1,str):
+        tle = TLE(input1, input2)
+        initialEpoch = tle.getDate()
+        propagator = TLEPropagator.selectExtrapolator(tle)
+        pvCoord = propagator.getPVCoordinates(initialEpoch)
+        kep_orbit = KeplerianOrbit(pvCoord, FramesFactory.getEME2000(), initialEpoch, Constants.WGS84_EARTH_MU)
+    else: # State Vector input
+    # Convert to meters if necessary
+        stateVector = input1
+        epoch = input2
+        if np.linalg.norm(stateVector[:3]) < 100000:
+            stateVector = stateVector * 1000.0  # Convert km to m
+        position = Vector3D(float(stateVector[0]), float(stateVector[1]), float(stateVector[2]))
+        velocity = Vector3D(float(stateVector[3]), float(stateVector[4]), float(stateVector[5]))
+        pvCoordinates = PVCoordinates(position, velocity)
+
+        initialEpoch = datetime2AbsDate(epoch, utc)
+        orbit = CartesianOrbit(pvCoordinates, FramesFactory.getEME2000(), initialEpoch, Constants.WGS84_EARTH_MU)
+        kep_orbit = KeplerianOrbit(orbit)
+
+    period = 2*np.pi*np.sqrt(kep_orbit.getA()**3/Constants.WGS84_EARTH_MU)
+    return {
+        'Semi-Major Axis': float(kep_orbit.getA()/1000),  # semi-major axis (meters)
+        'Eccentricity': float(kep_orbit.getE()),  # eccentricity
+        'Inclination': float(np.degrees(kep_orbit.getI())),  # inclination (degrees)
+        'RAAN': float(np.degrees(kep_orbit.getRightAscensionOfAscendingNode())),  # RAAN (degrees)
+        'Argument of Perigee': float(np.degrees(kep_orbit.getPerigeeArgument())),          # Argument of perigee (degrees)
+        'Mean Anomaly': float(np.degrees(kep_orbit.getMeanAnomaly())),              # Mean anomaly (degrees)
+        'Period': float(period)
+    }
 
 if __name__ =="__main__":
     from datetime import datetime

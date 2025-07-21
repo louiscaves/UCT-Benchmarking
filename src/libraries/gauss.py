@@ -4,6 +4,9 @@ from astropy.time import Time
 import base64
 import multiprocessing as mp
 
+
+
+
 def generateTriplets(obs):
     '''
     The following function pulls triplets of observation indices to be used in Gauss' 
@@ -16,14 +19,14 @@ def generateTriplets(obs):
 
     OUTPUTS
     triplets :  a list of triplet indices (in list format) that correspond to 
-            observations
+            observations; i.e. [[ob_a, ob_b, ob_c], ..., [ob_x, ob_y, ob_z]]
     '''
     
     # Determine number of obs
     n = len(obs)
     satNo = obs.loc[0, "satNo"]
     
-    # Define flag for first pass criteria
+    # Define flag for first pass criteria (whether or not angle criteria needs to be dropped)
     firstPass = True
 
     # Define the triplet function
@@ -49,12 +52,12 @@ def generateTriplets(obs):
                 # Check angle to ensure it is within criteria
                 flag = angularCheckTriplets(ra1, dec1, ra2, dec2)
 
-                # If left side check is less than lower bound, stop iterating towards midpoint
-                if flag == 1 and firstPass:
-                    break
-                # If left side check is greater than upper bound, skip right side check
-                elif flag == 2 and firstPass:
-                    continue
+                # Check if angle bounds are to be used
+                if firstPass:
+                    # If left side check is less than lower lower bound, stop iterating towards midpoint
+                    if flag == 1: break
+                    # If left side check is greater than upper bound, iterate towards midpoint
+                    if flag == 2: continue
 
                 # For this index start looping through right
                 for j in range(mid+1, n):
@@ -66,12 +69,12 @@ def generateTriplets(obs):
                     # Check angle to ensure it is within criteria
                     flag = angularCheckTriplets(ra2, dec2, ra3, dec3)
 
-                    # If right side check is less than lower bound, iterate towards end ob
-                    if flag == 1 and firstPass:
-                        continue
-                    # If right side check is greater than upper bound, stop iterating towards end ob
-                    elif flag == 2 and firstPass:
-                        break
+                    # Check if angle bounds are to be used
+                    if firstPass:
+                        # If right side check is less than lower bound, iterate towards end observation
+                        if flag == 1: continue
+                        # If right side check is greater than upper bounds, stop iterating towards end observation
+                        if flag == 2: break
 
                     # If all angle checks are good, save triplet
                     triplets.append([i, mid, j])
@@ -88,7 +91,7 @@ def generateTriplets(obs):
         # Inform user that states could not be generated with the angle separation criteria
         print(f"STATES FOR SATELLITE {satNo} COULD NOT BE GENERATED WITH CURRENT ANGLE SEPARATIONS; CRITERIA REMOVED, EXPECT BAD STATES")
 
-        # Update flag
+        # Update pass flag
         firstPass = False
 
         # Recall triplet generator
@@ -98,7 +101,6 @@ def generateTriplets(obs):
 
     # Return the triplets
     return triplets
-        
 
 
 
@@ -112,10 +114,13 @@ def angularCheckTriplets(ra1, dec1, ra2, dec2, lower_threshold = 1, upper_thresh
     INPUTS
     ra :  3x1 np array containing the right ascensions (deg) for the three observations
     dec :  3x1 np array containing the declinations (deg) for the three observations
-    threshold :  max angle between observations (deg), default 10 deg
+    lower_threshold :  min angle between observations (deg), default 1 deg
+    upper_threshold :  max angle between observations (deg), default 30 deg
 
     OUTPUTS
-    boolean :  True if both angles between obs are below threshold, False otherwise
+    0 :  angle between observations is within the bounds
+    1 :  angle between observations is below the lower threshold
+    2 :  angle between observations is above the upper threshold
     '''
 
     # Determine the unit vectors for each obs set
@@ -138,7 +143,7 @@ def angularCheckTriplets(ra1, dec1, ra2, dec2, lower_threshold = 1, upper_thresh
 
 def radec2unit(ra, dec):
     '''
-    the following function determines the unit vector associated with a right ascension 
+    The following function determines the unit vector associated with a right ascension 
     and declination pair.
     
     INPUTS
@@ -149,7 +154,7 @@ def radec2unit(ra, dec):
     unit vector associated with the observation
     '''
 
-    # Convert ro rads
+    # Convert to rads
     ra = np.deg2rad(ra)
     dec = np.deg2rad(dec)
 
@@ -158,6 +163,7 @@ def radec2unit(ra, dec):
     y = np.cos(dec) * np.sin(ra)
     z = np.sin(dec)
 
+    # Return the topocentric unit vector
     return np.array([[x], [y], [z]])
 
 
@@ -362,79 +368,99 @@ def gauss(obs):
         
         # Determine the roots, and save the minimum real positive one
         rts = np.roots(p)
-        real_rts = [r.real for r in rts if np.isreal(r) and r.real > 0]
-        if len(real_rts) > 1:
-            print(real_rts)
-        r2 = min(real_rts, default=None)
+        rts_realpos = [r.real for r in rts if np.isreal(r) and r.real > 0]
         
         # Skip iteration if no positive real roots
-        if r2 is None:
+        if rts_realpos is None:
             continue
 
-        # Calc helpful gauss parameters
-        u = mu / (r2**3)
-        c = np.array([[a1 + a1u*u], [-1], [a3 + a3u*u]])
+        # Initialize residual variables and saved state vars
+        res_best = np.inf
+        r_best = np.empty((3, 1))
+        v_best = np.empty((3, 1))
+        
+        # Loop through each positive root
+        for rt in rts_realpos:
 
-        # Determine the initial slant ranges
-        rhoc = M @ -c
-        rho0 = rhoc / c
+            # Calc helpful gauss parameters
+            u = mu / (rt**3)
+            c = np.array([[a1 + a1u*u], [-1], [a3 + a3u*u]])
 
-        # Iterate to determine themost optimal slant range (stop after 100)
-        k = 0
-        r = np.empty((3, 1))
-        v = np.empty((3, 1))
-        while k < 100:
-
-            # Update loop count
-            k += 1
-
-            # Pull the position vectors
-            r1 = (rho0[0, 0] * L[:, 0] + r_site[:, 0]).reshape((3, 1))
-            r2 = (rho0[1, 0] * L[:, 1] + r_site[:, 1]).reshape((3, 1))
-            r3 = (rho0[2, 0] * L[:, 2] + r_site[:, 2]).reshape((3, 1))
-
-            # Call gibbs to determine the state at the middle epoch
-            r, v = gibbs(r1, r2, r3, ut)
-
-            # Determine the semimajor axis and eccentricity of the orbit
-            rhat = r / np.linalg.norm(r)
-            h = np.cross(r.flatten(), v.flatten()).reshape((3, 1))
-            e = np.linalg.norm((1 / mu) * np.cross(v.flatten(), h.flatten()).reshape((3, 1)) - rhat)
-            energy = (1/2) * np.dot(v.ravel(), v.ravel()) - mu / np.linalg.norm(r)
-            a = -mu / (2*energy)
-
-            # Define the parameter p
-            p = a * (1 - e**2)
-
-            # Define the Lagrange coefficients for the angular difference between the position vectors
-            r1n = np.linalg.norm(r1)
-            r2n = np.linalg.norm(r2)
-            r3n = np.linalg.norm(r3)
-            ang1 = np.arccos(np.dot(r1.ravel(), r2.ravel()) / (r1n * r2n))
-            ang3 = np.arccos(np.dot(r3.ravel(), r2.ravel()) / (r3n * r2n))
-            f1 = 1 - (r1n / p) * (1 - np.cos(ang1))
-            f3 = 1 - (r3n / p) * (1 - np.cos(ang3))
-            g1 = r1n * r2n * np.sin(-ang1) / np.sqrt(mu * p)
-            g3 = r3n * r2n * np.sin(ang3) / np.sqrt(mu * p)
-
-            # Define new c values based on coeff
-            c[0, 0] = g3 / (f1 * g3 - f3 * g1)
-            c[1, 0] = -1
-            c[2, 0] = -g1 / (f1 * g3 - f3 * g1)
-
-            # Calc new slant ranges
+            # Determine the initial slant ranges
             rhoc = M @ -c
-            rho_test = rhoc / c
+            rho0 = rhoc / c
 
-            # Set the iteration
-            itCount = k
+            # Iterate to determine the most optimal slant range (stop after 100)
+            k = 0
+            r = np.empty((3, 1))
+            v = np.empty((3, 1))
+            r1 = np.empty((3, 1))
+            r3 = np.empty((3, 1))
+            while k < 100:
 
-            # Check if new slant ranges are equal to old slant ranges
-            if np.allclose(rho0, rho_test, rtol=0, atol=1e-5):
-                break
+                # Update loop count
+                k += 1
+
+                # Pull the position vectors
+                r1 = (rho0[0, 0] * L[:, 0] + r_site[:, 0]).reshape((3, 1))
+                r2 = (rho0[1, 0] * L[:, 1] + r_site[:, 1]).reshape((3, 1))
+                r3 = (rho0[2, 0] * L[:, 2] + r_site[:, 2]).reshape((3, 1))
+
+                # Call gibbs to determine the state at the middle epoch
+                r, v = gibbs(r1, r2, r3, ut)
+
+                # Determine the semimajor axis and eccentricity of the orbit
+                rhat = r / np.linalg.norm(r)
+                h = np.cross(r.flatten(), v.flatten()).reshape((3, 1))
+                e = np.linalg.norm((1 / mu) * np.cross(v.flatten(), h.flatten()).reshape((3, 1)) - rhat)
+                energy = (1/2) * np.dot(v.ravel(), v.ravel()) - mu / np.linalg.norm(r)
+                a = -mu / (2*energy)
+
+                # Define the parameter p
+                p = a * (1 - e**2)
+
+                # Define the Lagrange coefficients for the angular difference between the position vectors
+                r1n = np.linalg.norm(r1)
+                r2n = np.linalg.norm(r2)
+                r3n = np.linalg.norm(r3)
+                ang1 = np.arccos(np.dot(r1.ravel(), r2.ravel()) / (r1n * r2n))
+                ang3 = np.arccos(np.dot(r3.ravel(), r2.ravel()) / (r3n * r2n))
+                f1 = 1 - (r1n / p) * (1 - np.cos(ang1))
+                f3 = 1 - (r3n / p) * (1 - np.cos(ang3))
+                g1 = r1n * r2n * np.sin(-ang1) / np.sqrt(mu * p)
+                g3 = r3n * r2n * np.sin(ang3) / np.sqrt(mu * p)
+
+                # Define new c values based on coeff
+                c[0, 0] = g3 / (f1 * g3 - f3 * g1)
+                c[1, 0] = -1
+                c[2, 0] = -g1 / (f1 * g3 - f3 * g1)
+
+                # Calc new slant ranges
+                rhoc = M @ -c
+                rho_test = rhoc / c
+
+                # Set the iteration
+                itCount = k
+
+                # Check if new slant ranges are equal to old slant ranges
+                if np.allclose(rho0, rho_test, rtol=0, atol=1e-5):
+                    break
+                
+                # Assign new slant ranges for another iteration if needed
+                rho0 = rho_test
+
+            # Determine the LOS vectors based on the converged solution
+            L_conv = (np.hstack((r1, r, r3)) - r_site)
+            L_conv = L_conv / np.linalg.norm(L_conv, axis = 0, keepdims = True)
             
-            # Assign new slant ranges for another iteration if needed
-            rho0 = rho_test
+            # Determine the LOS residuals
+            res = np.sum(np.linalg.norm(L_conv - L, axis = 0))
+
+            # Save the state if current residuals are less than the previous residuals
+            if res < res_best:
+                res_best = res
+                r_best = r
+                v_best = v
 
         # Determine the associated state ID
         ID = str(satNo[0]) + str(epoch[0]) + str(epoch[2])
@@ -442,7 +468,7 @@ def gauss(obs):
         ID_string = ID_encode.decode('utf-8')
 
         # Generate the final state
-        X = np.vstack((r, v))
+        X = np.vstack((r_best, v_best))
 
         # Append the state and ID for current iteration
         states.append({'stateID' : ID_string,
@@ -454,6 +480,7 @@ def gauss(obs):
         
     # Return the states dataframe
     return pd.DataFrame(states)
+
 
 
 
@@ -483,6 +510,7 @@ def semimajorAxis(X):
     if energy == 0:
         # Return inf if parabolic
         return np.inf
+    # Return the semimajor axis if hyperbolic or elliptical
     return -mu / (2 * energy)
 
 
@@ -498,6 +526,7 @@ def cullStates(states):
     states :  dataframe containing the unpruned states determined from Gauss' method,
     relevant column titles for the state dataframe include:
     --> "stateID" :  string of encoded sat number and epochs used to find the state
+    --> "itCount" :  the number of Gauss refinement iterations
     --> "state" :  6x1 np array containing the determined state vector [km, km/s]
     --> "ra" :  of associated right ascensions (deg) for that state
     --> "declination" : list of associated declinations (deg) for that state
@@ -530,6 +559,7 @@ def cullStates(states):
 
     # Return the culled states
     return states_culled
+
 
 
 
@@ -572,9 +602,9 @@ def processData(args):
 
 def gaussSorter(data, n_processors = mp.cpu_count()):
     '''
-    The following function takes in a list of tuples with each tuble corresponding to 
+    The following function takes in a list of tuples with each tuple corresponding to 
     a satellite and its corresponding observations which are held in a dataframe. The 
-    functions parses through this list, and calls Gauss to determine a set of states 
+    function parses through this list, and calls Gauss to determine a set of states 
     from that observation data.
     
     INPUTS

@@ -43,7 +43,7 @@ t.mark('Start')
 # TODO: For now, we're just using default data/calibration satellites
 satIDs = np.array([1328, 5398, 7646, 8820, 16908, 19751, 20026, 22195, 22314, 22824, 23613, 24876, 25544, 26360, 27566, 27944, 32711, 36508, 39070, 39086, 39504, 40730, 41240, 41335, 42915, 43476, 43477, 43873, 46826, 48859])
 
-timeframe = 7
+timeframe = 1
 timeunit = 'days'
 end_timestamp = 'now'
 
@@ -97,7 +97,7 @@ t.mark('Data Collection')
 svTruthData = unitConversion(svTruthData)
 t.mark('Unit Conversion')
 
-#TLETruthData = TLEGeneration(obsTruthData, svTruthData)
+TLETruthData = TLEGeneration(obsTruthData, svTruthData)
 t.mark('TLE Generation')
 
 # Verify there's enough data for a full set
@@ -133,9 +133,9 @@ t.mark('Load JSON')
 
 t.report()
 
-#svTruthData['cov_matrix'] = svTruthData['cov_matrix'].apply(lambda arr: json.dumps(arr.tolist()))
-#obsTruthData.to_csv("./data/ref_obs.csv", index=False)
-#svTruthData.to_csv("./data/ref_orbits.csv", index=False)
-#dataset.to_csv("./data/dataset.csv", index=False)
+svTruthData['cov_matrix'] = svTruthData['cov_matrix'].apply(lambda arr: json.dumps(arr.tolist()))
+obsTruthData.to_csv("./data/ref_obs.csv", index=False)
+svTruthData.to_csv("./data/ref_orbits.csv", index=False)
+dataset.to_csv("./data/dataset.csv", index=False)
 
 # Send to UCTP...

@@ -2,7 +2,8 @@ import numpy as np
 import pandas as pd
 from astropy.time import Time
 import base64
-import multiprocessing as mp
+from concurrent.futures import ProcessPoolExecutor
+import multiprocessing
 
 
 
@@ -15,7 +16,15 @@ def generateTriplets(obs):
     triplets whose angular separations satisfy the thresholds are saved.
 
     INPUTS
-    n :  the number of observations
+    obs :  dataframe containing the angular observations and epochs for that satellite, 
+    relevant column titles include:
+        --> "satNo" :  int of the NORAD ID
+        --> "obTime" :  string of the observation epoch
+        --> "ra" :  right ascension (deg)
+        --> "declination" :  declination (deg)
+        --> "senlon" :  sensor longitude (deg)
+        --> "senlat" :  sensor latitude (deg)
+        --> "senalt" :  sensor altitude (km)
 
     OUTPUTS
     triplets :  a list of triplet indices (in list format) that correspond to 
@@ -591,6 +600,10 @@ def processData(args):
     # Call Gauss' method for the current observation dataframe
     states = gauss(obs)
 
+    # If no states found, return empty
+    if states.empty:
+        return (satNo, obs, pd.DataFrame())
+
     # Cull the states based on semi major axis
     states_culled = cullStates(states)
 
@@ -600,7 +613,7 @@ def processData(args):
 
 
 
-def gaussSorter(data, n_processors = mp.cpu_count()):
+def gaussSorter(data, n_processors = multiprocessing.cpu_count()):
     '''
     The following function takes in a list of tuples with each tuple corresponding to 
     a satellite and its corresponding observations which are held in a dataframe. The 
@@ -611,7 +624,7 @@ def gaussSorter(data, n_processors = mp.cpu_count()):
     data :  list of tuples of form (satNo, period, observation dataframe)
     --> satNo :  int of the NORAD ID
     --> period :  float of the satellites orbit period
-    --> observation dataframe :  dataframe containg the angular observations and epochs 
+    --> observation dataframe :  dataframe containing the angular observations and epochs 
     for that satellite, relevant column titles include:
         --> "satNo" :  int of the NORAD ID
         --> "obTime" :  string of the observation epoch
@@ -632,9 +645,11 @@ def gaussSorter(data, n_processors = mp.cpu_count()):
     --> "obTime" :  list of str epochs for each associated observation
     '''
 
-    # Use multiprocessing to parallel process data sets
-    with mp.Pool(processes = n_processors) as pool:
-        IODresults = pool.map(processData, data)
+    # Limit cores based on length of data
+    n_processors = min(n_processors, len(data))
 
-    # Return the results
-    return IODresults
+    # Enable multiprocessing to determine the states for each bin concurrently
+    with ProcessPoolExecutor(max_workers = n_processors) as executor:
+
+        # Return the list of tuples containing the determined states
+        return list(executor.map(processData, data))

@@ -17,6 +17,7 @@ import libraries.dataManipulation as dataM
 
 from libraries.timerClass import Timer
 
+from libraries.dataManipulation import binTracks
 
 from libraries.TLEGeneration import TLEGeneration
 # import 
@@ -45,8 +46,8 @@ if __name__ == "__main__":
     # TODO: For now, we're just using default data/calibration satellites
     satIDs = np.array([1328, 5398, 7646, 8820, 16908, 19751, 20026, 22195, 22314, 22824, 23613, 24876, 25544, 26360, 27566, 27944, 32711, 36508, 39070, 39086, 39504, 40730, 41240, 41335, 42915, 43476, 43477, 43873, 46826, 48859])
     
-    timeframe = 7
-    timeunit = 'days'
+    timeframe = 32
+    timeunit = 'hours'
     end_timestamp = 'now'
     
     '''
@@ -91,14 +92,20 @@ if __name__ == "__main__":
     # This is Gabriel's login, future pull from operator
     UDL_token = "Z2FicmllbC5sdW5kaW46MjAyNVImY2sjdE1AbjA2MDI="
     ESA_token = "ImUyZWM1M2ViLTRlM2UtNGYwYy05YjBkLTVkZGU2YTAxNzdjYyI.-lBJphYv0O3j0LTEJgU7pcycifQ" 
-        
+    
+
+
+
     # Perform API call and obtain obs data, reference orbits, and decorrelated dataset
     # This function already handles intersection conflicts
     dataset, obsTruthData, svTruthData, elsetTruthData, satIDs, performance_info = apiI.generateDataset(UDL_token, ESA_token, satIDs, timeframe, timeunit, endTime=end_timestamp)
     t.mark('Data Collection')
     svTruthData = unitConversion(svTruthData)
     t.mark('Unit Conversion')
-    
+
+
+    binned, _ = binTracks(obsTruthData, svTruthData)
+    print(binned)
     TLETruthData = TLEGeneration(obsTruthData, svTruthData)
     t.mark('TLE Generation')
     

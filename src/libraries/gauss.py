@@ -2,7 +2,8 @@ import numpy as np
 import pandas as pd
 from astropy.time import Time
 import base64
-import multiprocessing as mp
+from concurrent.futures import ProcessPoolExecutor
+import multiprocessing
 
 
 
@@ -612,7 +613,7 @@ def processData(args):
 
 
 
-def gaussSorter(data, n_processors = mp.cpu_count()):
+def gaussSorter(data, n_processors = multiprocessing.cpu_count()):
     '''
     The following function takes in a list of tuples with each tuple corresponding to 
     a satellite and its corresponding observations which are held in a dataframe. The 
@@ -644,9 +645,11 @@ def gaussSorter(data, n_processors = mp.cpu_count()):
     --> "obTime" :  list of str epochs for each associated observation
     '''
 
-    # Use multiprocessing to parallel process data sets
-    with mp.Pool(processes = n_processors) as pool:
-        IODresults = pool.map(processData, data)
+    # Limit cores based on length of data
+    n_processors = min(n_processors, len(data))
 
-    # Return the results
-    return IODresults
+    # Enable multiprocessing to determine the states for each bin concurrently
+    with ProcessPoolExecutor(max_workers = n_processors) as executor:
+
+        # Return the list of tuples containing the determined states
+        return list(executor.map(processData, data))

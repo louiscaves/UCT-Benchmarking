@@ -1,7 +1,7 @@
 # Function to incorporate scoring logic
 
-from orbitCoverage import orbitCoverage
-from propagator import orbit2OE, datetime2AbsDate
+from libraries.orbitCoverage import orbitCoverage
+from libraries.propagator import orbit2OE, datetime2AbsDate
 
 
 def basicScoring(allObs, satData, dataset_partnumber):

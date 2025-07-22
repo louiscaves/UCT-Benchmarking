@@ -7,10 +7,10 @@ import math
 import numpy as np
 import pandas as pd
 import random
-import api_integration as UDL
+import libraries.apiIntegration as UDL
 import itertools as it
 import datetime as dt
-from basicScoringFunction import basicScoring
+from libraries.basicScoringFunction import basicScoring
 
 # %% [markdown]
 # ### Helper Functions

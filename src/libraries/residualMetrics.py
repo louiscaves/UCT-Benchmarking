@@ -6,15 +6,18 @@ import multiprocessing
 def retrieveResiduals(args):
 
     # Separate args
-    row, ref_obs, propFunc, flag = args
+    row, ref_obs, propFunc, flag, flag2 = args
 
-    # Pull epochand state from the dataframes
-    t_X = row["epoch"]
-    X = np.array([row["xpos"], row["ypos"], row["zpos"], 
-                  row["xvel"], row["yvel"], row["zvel"]])
-    
-    # Initialize the satellite parameters
-    m, A, CD, CS = 1000.0, 10.0, 0, 0
+    # If TLE input, extract TLE from dataframe row
+    if flag2:
+        line1 = row["line1"]
+        line2 = row["line2"]
+
+    # If SV input, extract epoch and state from the dataframe row
+    else:
+        line2 = row["epoch"]
+        line1 = np.array([row["xpos"], row["ypos"], row["zpos"], 
+                      row["xvel"], row["yvel"], row["zvel"]])
 
     # Initialize filtered ref observations data frame
     ref_obs_filtered = pd.DataFrame()
@@ -36,6 +39,9 @@ def retrieveResiduals(args):
 
     # Mode 2: compare ref observations with entire UCTP output
     else:
+        
+        # Default sat params for consistency (no perturbation)
+        m, A, CD, CS = 1000.0, 10.0, 0, 0
 
         # Pull observation ids for the given state from UCTP output
         uctp_ids = row["sourcedData"]
@@ -65,7 +71,7 @@ def retrieveResiduals(args):
     rmse = 0
 
     # Find list of propagated states at each obs time
-    X_propagated = propFunc(X, t_X, epochs, satParams)
+    X_propagated = propFunc(line1, line2, epochs, satParams)
 
     # Loop through each observation associated with the current iterations state
     for j, row2 in enumerate(obs):
@@ -121,7 +127,7 @@ def retrieveResiduals(args):
 def residualMetrics(ref_obs, mode_df, propFunc, flag, flag2=True):
     '''
     The following function determines the residual metrics between propagated 
-    observations and a list of reference states. The residuals are determined 
+    observations and a list of reference orbits. The residuals are determined 
     based on the projection of the great circle distance on the unit circle.
     
     Inputs:
@@ -131,7 +137,7 @@ def residualMetrics(ref_obs, mode_df, propFunc, flag, flag2=True):
     flag - Boolean to represent the mode_df used
         --> True  :  use associated_orbits dataframe
         --> False :  use the uctp_output dataframe
-    flag2 - Boolean to represent the type of orbital estimate input
+    flag2 - Boolean to represent the type of orbital estimate input. Defaults to True.
         --> True  :  use TLE as input
         --> False :  use SV as input
 
@@ -141,7 +147,7 @@ def residualMetrics(ref_obs, mode_df, propFunc, flag, flag2=True):
     '''
     
     # Define input args for row specifc calc
-    args_list = [(row, ref_obs, propFunc, flag) for _, row in mode_df.iterrows()]
+    args_list = [(row, ref_obs, propFunc, flag, flag2) for _, row in mode_df.iterrows()]
     
     # Use parallel processing to find residuals relative to each state concurrently
     with ProcessPoolExecutor(max_workers=multiprocessing.cpu_count()) as executor:
@@ -170,6 +176,13 @@ def retrieveResidualsTLE(args):
 
     # Mode 1: compare ref observations with associated orbits
     if flag:
+        
+        # Determine sat params
+        m = row["mass"]
+        A = row["crossSection"]
+        CD = row["dragCoeff"]
+        CS = row["solarRadPressCoeff"]
+        
         # Determine satNo for current state
         satNo = row["satNo"]
 
@@ -178,6 +191,10 @@ def retrieveResidualsTLE(args):
 
     # Mode 2: compare ref observations with entire UCTP output
     else:
+        
+        # Default sat params for consistency (no perturbation)
+        m, A, CD, CS = 1000.0, 10.0, 0, 0
+        
         # Pull observation ids for the given state from UCTP output
         uctp_ids = row["sourcedData"]
 
@@ -201,9 +218,12 @@ def retrieveResidualsTLE(args):
 
     # Initialize RMSE
     rmse = 0
+    
+    # Define the satellite prameters list for use in propagator
+    sat_params = [m, A, CD, CS]
 
     # Find list of propagated states at each obs time
-    propLine1, propLine2, X_propagated = propFunc(line1, line2, epochs)
+    propLine1, propLine2, X_propagated = propFunc(line1, line2, epochs, sat_params)
 
     # Loop through each observation associated with the current iterations state
     for j, row2 in enumerate(obs):
@@ -298,7 +318,7 @@ def compareTLEs(TLE1Line1, TLE1Line2, TLE2Line1, TLE2Line2):
         'meanAnomalyDegDif': MDif
     }
 
-def residualMetricsTLE(ref_obs, mode_df, propFunc, flag):
+def residualMetricsTLE(ref_obs, mode_df, propFunc, flag, flag2=True):
     '''
     The following function determines the residual metrics between propagated 
     candidate TLE and a list of trackTLEs. The residuals are determined 
@@ -311,6 +331,9 @@ def residualMetricsTLE(ref_obs, mode_df, propFunc, flag):
     flag - Boolean to represent the mode_df used
         --> True  :  use associated_orbits dataframe
         --> False :  use the uctp_output dataframe
+    flag2 - Boolean to represent the type of orbital estimate input
+        --> True  :  use TLE as input
+        --> False :  use SV as input
 
     Outputs:
     residual_results - results dataframe containing the ids, epochs, residuals, 
@@ -318,7 +341,7 @@ def residualMetricsTLE(ref_obs, mode_df, propFunc, flag):
     '''
     
     # Define input args for row specifc calc
-    args_list = [(row, ref_obs, propFunc, flag) for _, row in mode_df.iterrows()]
+    args_list = [(row, ref_obs, propFunc, flag, flag2) for _, row in mode_df.iterrows()]
     
     # Use parallel processing to find residuals relative to each state concurrently
     with ProcessPoolExecutor(max_workers=multiprocessing.cpu_count()) as executor:

@@ -210,7 +210,37 @@ pdf.set_font("Arial", size=12)
 pdf.image(graph_filename, x=10, y=40, w=100)
 
 pdf.set_font("Times", style="B", size=6)
-pdf.set_xy(10,115)
+
+######### Residual Bar Graph
+
+mean = []
+std = []
+for i in range(len(residual_ref)):
+    mean.append(residual_ref[i]["Mean"])
+    std.append(residual_ref[i]["std"])
+
+plt.bar(range(number), mean, yerr=std, capsize=5, color='skyblue', edgecolor='black')
+
+# Add labels
+plt.ylabel('Rad')
+plt.title('Mean Canidate Residuals with Standard Deviation')
+
+plt.grid(True, axis='y', linestyle='--', alpha=0.7)
+plt.tight_layout()
+
+graph_filename = "graph_mean_Ref.png"
+plt.savefig(graph_filename)
+plt.close()
+
+# Step 2: Insert the image into a PDF with FPDF
+pdf.set_font("Arial", size=12)
+
+# Insert the graph image (you can adjust x, y, w, h for position and size)
+pdf.image(graph_filename, x=10, y=120, w=90)
+
+
+
+pdf.set_xy(10,200)
 
 
 total_table_height = 100  # mm
@@ -295,7 +325,6 @@ for i in range(len(residual_cand)):
 
 plt.bar(range(number), mean, yerr=std, capsize=5, color='skyblue', edgecolor='black')
 
-
 # Add labels
 plt.ylabel('Rad')
 plt.title('Mean Canidate Residuals with Standard Deviation')
@@ -303,8 +332,7 @@ plt.title('Mean Canidate Residuals with Standard Deviation')
 plt.grid(True, axis='y', linestyle='--', alpha=0.7)
 plt.tight_layout()
 
-
-graph_filename = "graph_mean.png"
+graph_filename = "graph_mean_cand.png"
 plt.savefig(graph_filename)
 plt.close()
 
@@ -312,13 +340,12 @@ plt.close()
 pdf.set_font("Arial", size=12)
 
 # Insert the graph image (you can adjust x, y, w, h for position and size)
-pdf.image(graph_filename, x=100, y=120, w=100)
+pdf.image(graph_filename, x=100, y=120, w=90)
 
 
 
-
+####### RESIDUAL CANDIDATE TABLE
 pdf.set_font("Times", style="B", size=6)
-
 
 total_table_height = 100  
 num_rows = len(residual_cand)

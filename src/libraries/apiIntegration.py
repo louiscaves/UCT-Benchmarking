@@ -724,7 +724,7 @@ def generateDataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_d
     
     return dataset, obsTruthData, stateTruthData, elsetTruthData, satIDs, performance_data
 
-def saveDataset(ref_obs,obs_data,ref_sv,ref_elset,output_path):
+def saveDataset(ref_obs,obs_data,ref_track,track_data,ref_sv,ref_elset,output_path):
     '''
     Saves obtained data to a json file in the format:
         TODO
@@ -732,6 +732,8 @@ def saveDataset(ref_obs,obs_data,ref_sv,ref_elset,output_path):
     Args:
         ref_obs (Pandas DataFrame): Dataframe of "truth" observations.
         obs_data (Pandas DataFrame): Dataframe of decorrelated observations.
+        ref_track (Pandas DataFrame): Dataframe of "truth" track TLEs.
+        track_data (Pandas DataFrame): Dataframe of decorrelated track TLEs.
         ref_sv (Pandas DataFrame): Dataframe of satellite state vector data.
         ref_elset (Pandas DataFrame): Dataframe of satellite TLE data.
         output_path (string): Relative save path for the file.
@@ -743,10 +745,15 @@ def saveDataset(ref_obs,obs_data,ref_sv,ref_elset,output_path):
     # Avoid modifying in place
     obs_data = obs_data.copy()
     ref_obs = ref_obs.copy()
-    
-    # Serialize dataset
+    track_data = track_data.copy()
+    ref_track = ref_track.copy()
+
+    # Serialize obs dataset
     obs_data['obTime'] = obs_data['obTime'].astype(str)
     obs_data_json = obs_data.to_dict(orient='records')
+    
+    # Serialize track dataset
+    track_data_json = track_data.to_dict(orient='records')
     
     # Split and serialize ref obs
     ref_obs['obTime'] = ref_obs['obTime'].astype(str)
@@ -754,6 +761,12 @@ def saveDataset(ref_obs,obs_data,ref_sv,ref_elset,output_path):
     ref_obs_list = {}
     for k, g in ref_obs_sorted:
         ref_obs_list[k] = g.to_dict(orient='records')
+        
+    # Split and serialize ref tracks
+    ref_track_sorted = ref_track.groupby('satNo')
+    ref_track_list = {}
+    for k, g in ref_track_sorted:
+        ref_track_list[k] = g.to_dict(orient='records')
     
     # Set up and serialize orbital data
     cols_sv = ['satNo', 'xpos', 'ypos', 'zpos', 'xvel', 'yvel', 'zvel', 'epoch','cov_matrix']
@@ -768,6 +781,7 @@ def saveDataset(ref_obs,obs_data,ref_sv,ref_elset,output_path):
     obs_ids = ref_obs.groupby('satNo')['id'].agg(list).to_dict()
     orbit_data['groupedIds'] = orbit_data['satNo'].map(obs_ids)
     orbit_data['groupedObs'] = orbit_data['satNo'].map(ref_obs_list)
+    orbit_data['groupedElsets'] = orbit_data['satNo'].map(ref_track_list)
     
     orbit_data['cov_matrix'] = [
         json.dumps(arr.tolist()) for arr in orbit_data['cov_matrix'].values
@@ -779,6 +793,7 @@ def saveDataset(ref_obs,obs_data,ref_sv,ref_elset,output_path):
     # Create and save output
     output_json = {
         'dataset_obs': obs_data_json,
+        'dataset_elset': track_data_json,
         'reference': orbit_data_json
         }
     
@@ -797,6 +812,8 @@ def loadDataset(input_path):
     Returns:
         ref_obs (Pandas DataFrame): Dataframe of "truth" observations.
         obs_data (Pandas DataFrame): Dataframe of decorrelated observations.
+        ref_track (Pandas DataFrame): Dataframe of "truth" track TLEs.
+        track_data (Pandas DataFrame): Dataframe of decorrelated track TLEs.
         ref_sv (Pandas DataFrame): Dataframe of satellite state vector data.
         ref_elset (Pandas DataFrame): Dataframe of satellite TLE data.
     '''
@@ -806,6 +823,9 @@ def loadDataset(input_path):
     # Reconstruct obs_data
     obs_data = pd.DataFrame(data['dataset_obs'])
     obs_data['obTime'] = pd.to_datetime(obs_data['obTime'])
+    
+    # Reconstruct track_data
+    track_data = pd.DataFrame(data['dataset_elset'])
 
     # Reconstruct ref_obs from 'reference' field
     reference = pd.DataFrame(data['reference'])
@@ -816,6 +836,12 @@ def loadDataset(input_path):
         all_ref_obs.extend(row['groupedObs'])
     ref_obs = pd.DataFrame(all_ref_obs)
     ref_obs['obTime'] = pd.to_datetime(ref_obs['obTime'])
+    
+    # Reconstruct ref_tracks by flattening groupedElsets
+    all_ref_tracks = []
+    for _, row in reference.iterrows():
+        all_ref_tracks.extend(row['groupedElsets'])
+    ref_track = pd.DataFrame(all_ref_tracks)
 
     # Reconstruct ref_sv
     ref_sv = reference[['satNo', 'xpos', 'ypos', 'zpos', 'xvel', 'yvel', 'zvel', 'epoch', 'cov_matrix']].copy()
@@ -825,7 +851,7 @@ def loadDataset(input_path):
     # Reconstruct ref_elset
     ref_elset = reference[['satNo', 'line1', 'line2']].copy()
 
-    return ref_obs, obs_data, ref_sv, ref_elset
+    return ref_obs, obs_data, ref_track, track_data, ref_sv, ref_elset
 
     
 

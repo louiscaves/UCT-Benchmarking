@@ -61,6 +61,36 @@ def dummy(truth_data_filename, blind_data_filename):
     with open("./data/uctp_output.json","w") as json_out:
         to_json = []
         for i in range(len(grouped_obs)):
+            # Constants
+            earth_radius_km = 6371
+            altitude_km = 1000
+            mu = 3.986004418e14  # Earth's gravitational parameter, m^3/s^2
+            radius_km = earth_radius_km + altitude_km
+            radius_m = radius_km * 1e3
+            
+            # Generate random unit vector for position
+            pos_dir = np.random.randn(3)
+            pos_dir /= np.linalg.norm(pos_dir)
+            position = pos_dir * radius_m  # Position in meters
+            
+            # Velocity: perpendicular to position, magnitude for circular orbit
+            speed = np.sqrt(mu / radius_m)
+            
+            # Generate random perpendicular unit vector
+            vel_dir = np.random.randn(3)
+            vel_dir -= vel_dir.dot(pos_dir) * pos_dir  # Make orthogonal to position
+            vel_dir /= np.linalg.norm(vel_dir)
+            velocity = vel_dir * speed
+            
+            # Simulate a realistic covariance: small position/velocity noise
+            cov = [
+                random.uniform(-1000, 1000),  # position covariance (m)
+                random.uniform(-1000, 1000),
+                random.uniform(-1000, 1000),
+                random.uniform(-10, 10),      # velocity covariance (m/s)
+                random.uniform(-10, 10),
+                random.uniform(-10, 10),
+            ] + [random.uniform(-1, 1) for _ in range(15)]
             to_json.append({
                 "idStateVector": i,
                 "sourcedData": grouped_obs.iloc[i],
@@ -68,37 +98,15 @@ def dummy(truth_data_filename, blind_data_filename):
                 "classificationMarking": "?? U//PR-LSAS-SV",
                 "epoch": datetime.now().isoformat(),
                 "uct": True,
-                "xpos": random.uniform(-100,100),
-                "ypos": random.uniform(-100,100),
-                "zpos": random.uniform(-100,100),
-                "xvel": random.uniform(-10,10),
-                "yvel": random.uniform(-10,10),
-                "zvel": random.uniform(-10,10),
+                "xpos": position[0] / 1000,
+                "ypos": position[1] / 1000,
+                "zpos": position[2] / 1000,
+                "xvel": velocity[0] / 1000,
+                "yvel": velocity[1] / 1000,
+                "zvel": velocity[2] / 1000,
                 "referenceFrame": "J2000",
                 "covReferenceFrame": "J2000",
-                "cov": [
-                    random.uniform(-300,300),
-                    random.uniform(-300,300),
-                    random.uniform(-300,300),
-                    random.uniform(-300,300),
-                    random.uniform(-10,10),
-                    random.uniform(-10,10),
-                    random.uniform(-10,10),
-                    random.uniform(-10,10),
-                    random.uniform(-10,10),
-                    random.uniform(-10,10),
-                    random.uniform(-10,10),
-                    random.uniform(-10,10),
-                    random.uniform(-10,10),
-                    random.uniform(-10,10),
-                    random.uniform(-10,10),
-                    random.uniform(-10,10),
-                    random.uniform(-10,10),
-                    random.uniform(-10,10),
-                    random.uniform(-10,10),
-                    random.uniform(-10,10),
-                    random.uniform(-10,10),
-                ],
+                "cov": [float(x) for x in cov],
                 "lunarSolar": True,
                 "solarRadPress": True,
                 "solidEarthTides": True,

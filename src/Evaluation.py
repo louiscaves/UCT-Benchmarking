@@ -5,44 +5,61 @@
 # to be run after running UCTP
 
 # === Import Required Libraries ===
+import time
 import pandas as pd
+import os
+import sys
+import numpy as np
+import subprocess
 
 # === Import Local Dependencies ==
-
-#from libraries import residual_analysis
-#import binary_grader
-
-from libraries.propagator import monteCarloPropagator
-from libraries.apiIntegration import generateCov
+from libraries.readData import readData
+from libraries.propagator import monteCarloPropagator, ephemerisPropagator,TLEpropagator
 from libraries.orbitAssociation import orbitAssociation
+from libraries.stateMetrics import stateMetrics
+from libraries.binaryMetrics import binaryMetrics
+from libraries.residualMetrics import residualMetrics
+from libraries.evaluationReport import evaluationReport
+#import libraries.reportGenerator
+
 
 # === Main Execution Block ===
+if __name__ == "__main__":
 
-# Load reference df
-ref_obs = pd.read_csv('./data/ref_obs.csv')
-ref_obs['obTime'] = pd.to_datetime(ref_obs['obTime'])
-ref_orbits = pd.read_csv('./data/ref_orbits.csv')
-ref_orbits['epoch'] = pd.to_datetime(ref_orbits['epoch'])
-ref_orbits = generateCov(ref_orbits)
+    start = time.perf_counter()
 
-# Load candidate state vector df
-uctp_output = pd.read_json('./data/output.json')
-uctp_output['epoch'] = pd.to_datetime(uctp_output['epoch'])
+    # Fix potential current working dir issues
+    os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
-# Get covariance matrix added
-uctp_output = generateCov(uctp_output)
+    print("Reading data")
+    ref_obs, ref_orbits, _, uctp_output = readData('./data/ref_obs.csv','./data/ref_orbits.csv','./data/dataset.csv', './data/uctp_output.json')
 
-# Perform orbit association
-associated_orbits, association_results, nonassociated_orbits = orbitAssociation(ref_orbits, uctp_output, monteCarloPropagator)
+    # Perform orbit association
+    print("Associating orbits")
+    associated_orbits, association_results, nonassociated_orbits = orbitAssociation(ref_orbits, uctp_output, ephemerisPropagator)
+    #associated_orbits.to_csv("associated_orbits.csv", index=False)
 
-# Obtain binary metrics
+    # Obtain binary metrics
+    print("Computing binary metrics")
+    binary_results = binaryMetrics(ref_obs,associated_orbits)
 
+    # Obtain orbit state metrics
+    print("Computing state metrics")
+    state_results = stateMetrics(ref_orbits, associated_orbits, monteCarloPropagator)
 
-# Obtain orbit residual metrics
+    # Obtain residual metrics
+    print("Computing residual metrics")
+    residual_cand_results = residualMetrics(ref_obs, uctp_output, ephemerisPropagator, False)
+    residual_ref_results = residualMetrics(ref_obs, associated_orbits, ephemerisPropagator, True)
 
+    # Output metrics
+    print("Saving...")
+    evals = evaluationReport(association_results, binary_results, state_results, residual_ref_results, residual_cand_results)
 
-# Obtain fit metrics
+    # Output Report PDF
+    print("Outputting to PDF")
+    subprocess.run([sys.executable, "libraries/reportGenerator.py"])
 
-
-# Output metrics
-
+    end = time.perf_counter()
+    # Print time elapsed
+    print(f"Elapsed time: {(end - start) / 60:.2f} minutes")

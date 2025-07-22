@@ -27,8 +27,8 @@ def batchPull(code, start_epoch, end_epoch, UDL_token):
     start/end epochs UDL date time format
     '''
 
-    start_time=UDL.UDL_to_datetime(start_epoch)
-    end_time=UDL.UDL_to_datetime(end_epoch)
+    start_time=UDL.UDLToDatetime(start_epoch)
+    end_time=UDL.UDLToDatetime(end_epoch)
     batchsize=end_time-start_time
 
     sensor_types = [key for key, value_list in code.sensor_superiors.items() if code.SensorType in value_list]
@@ -63,9 +63,9 @@ def batchPull(code, start_epoch, end_epoch, UDL_token):
             while steps<batchsize:
             
                 final_dict = param_dict.copy()
-                final_dict['obTime']=UDL.datetime_to_UDL(start_time+steps)+'..'+UDL.datetime_to_UDL(start_time+dt.timedelta(minutes=10)+steps)
+                final_dict['obTime']=UDL.datetimeToUDL(start_time+steps)+'..'+UDL.datetimeToUDL(start_time+dt.timedelta(minutes=10)+steps)
                 steps +=dt.timedelta(minutes=10)
-                data = UDL.UDL_query(UDL_token,service,final_dict)
+                data = UDL.UDLQuery(UDL_token,service,final_dict)
                 if not data.empty:
                     data_list.append(data)
     data_compiled = pd.concat(data_list,ignore_index=True)
@@ -101,7 +101,7 @@ def expFunc(window_size, batch_size, iteration, decay_rate=0.1):
 def thresholdCheck(batch_temp, thresh_des, code):
         
     # Call the scoring function to find the threshold for the data
-    thresh_curr = basicScoring(code, batch_temp, satData = pd.read_csv("satelliteData_full"))
+    thresh_curr, orbElems = basicScoring(code, batch_temp, satData = pd.read_csv("data/satelliteData_Full.csv"))
 
     # Return boolean based on threshold
     if thresh_curr >= thresh_des:
@@ -133,7 +133,7 @@ def slide(bin, window_size, slide_res, thresh_des, code):
         t0 = tc
         tf = tc + window_size
         sub_bin = bin[(bin["epochNormalized"] >= t0) & (bin["epochNormalized"] <= tf)]
-        score_temp = basicScoring(code, sub_bin, satData = pd.read_csv("satelliteData_full"))
+        score_temp, orbElems = basicScoring(code, sub_bin, satData = pd.read_csv("data/satelliteData_full.csv"))
         if score_temp > score_best:
             score_best = score_temp
             bin_best = sub_bin
@@ -142,7 +142,7 @@ def slide(bin, window_size, slide_res, thresh_des, code):
     # Force final bin (for no loss of information)
     t0_forced = t_max - window_size
     sub_bin = bin[(bin["epochNormalized"] >= t0_forced) & (bin["epochNormalized"] <= t_max)]
-    score_temp = basicScoring(code, sub_bin, satData = pd.read_csv("satelliteData_full"))
+    score_temp, orbElems = basicScoring(code, sub_bin, satData = pd.read_csv("data/satelliteData_full.csv"))
     if score_temp > score_best:
         score_best = score_temp
         bin_best = sub_bin
@@ -189,7 +189,7 @@ def bisect(window_size, batch, thresh_des, slide_res, code):
             print("Bin cannot be bisected but is valid!!")
             print("Slide Entered")
             print(f"Initial bin size prior to slide: {duration}")
-            bin_temp, score_temp = slide(bin, window_size, slide_res, code)
+            bin_temp, score_temp = slide(bin, window_size, slide_res, thresh_des, code)
 
             print("BEST BIN FROM SLIDE")
             print(bin_temp["epochNormalized"], score_temp)
@@ -227,11 +227,16 @@ def windowCheck(window_size, batch_size, slide_res, code, start_epoch, end_epoch
         thresh_des = threshold_scores[i]
         
         # Convert to times to UDL format
-        start_epoch_UDL = UDL.datetime_to_UDL(start_epoch)
-        end_epoch_UDL = UDL.datetime_to_UDL(end_epoch)
+        start_epoch_UDL = UDL.datetimeToUDL(start_epoch)
+        end_epoch_UDL = UDL.datetimeToUDL(end_epoch)
 
         # Pull the initial data
+        print("Pull entered")
         data = batchPull(code, start_epoch_UDL, end_epoch_UDL, UDL_token)
+        print("Pull Complete")
+
+        # Convert to datetime object
+        data["epoch"] = pd.to_datetime(data["obTime"])
         
         # Sort the observations into chronological order
         data_sorted = data.sort_values(by="epoch").reset_index(drop=True)
@@ -243,11 +248,12 @@ def windowCheck(window_size, batch_size, slide_res, code, start_epoch, end_epoch
         print(data_sorted["epochNormalized"])
         
         # Initial threshold check
+        data_sorted.to_csv("data_sorted.csv", index=False)
         if thresholdCheck(data_sorted, thresh_des, code):
             
             print("Bisect Entered")
             
-            bin_temp, score_temp = bisect(window_size, data_sorted, thresh_des, slide_res, i)
+            bin_temp, score_temp = bisect(window_size, data_sorted, thresh_des, slide_res, code)
 
 
             if score_temp > score_best:
@@ -285,18 +291,21 @@ def windowMain(codes, UDL_token):
     bins = []
 
     for code in codes:
-        
-        # Define final epoch to start
-        end_epoch = dt.now()
 
-        # Define the time window for the current code
-        window_size = code.TimeWindow
+        print("Code entered")
+
+        # Convert the code strings to int
+        window_size = int(code.TimeWindow)
+        window_size = 0.2
+
+        # Define final epoch to start
+        end_epoch = dt.datetime.now()
 
         # Define the slide resolution
         slide_res = window_size/10
 
         # Define the initial batch size
-        initial_batch_size = 5*code.TimeWindow
+        initial_batch_size = 5*window_size
 
         # Define initial starting time based on the initial batch size
         start_epoch = end_epoch - dt.timedelta(days = initial_batch_size)
@@ -318,27 +327,3 @@ def windowMain(codes, UDL_token):
 
 
 
-
-# %% [markdown]
-# ## Load Data and Run
-
-# %%
-df = pd.read_csv('C:/Users/miles/OneDrive/Python Files Internship/old/src/data/ref_obs.csv')
-df['obTime'] = pd.to_datetime(df['obTime'])
-df.rename(columns={'obTime': 'epoch'}, inplace=True)
-
-# %%
-batch_size = 0.5
-window_size = 0.02
-slide_res = 0.01
-thresholds = []
-
-# %%
-
-bin_best, score = windowCheck(df, window_size, batch_size, thresholds, slide_res)
-
-# %%
-#print("Best bin range:")
-#print(bin_best["epochNormalized"])
-#print("Window size of best bin:", bin_best["epochNormalized"].max() - bin_best["epochNormalized"].min())
-#print("Score:", score)

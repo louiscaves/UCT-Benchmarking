@@ -30,7 +30,17 @@ from org.orekit.orbits import CartesianOrbit
 
 
 def unitConversion(ref_orbit):
+    """    Converts the reference orbit and covariance data from various coordinate frames
+    (TEME, GCRF, ITRF, ECEF, TDR) provided by the UDL API
+    to J2000 coordinates .
+    
+    input:
+        ref_orbit: pd.DataFrame containing the reference orbit data with columns:
 
+    output:
+        df: pd.DataFrame with converted coordinates and covariance matrices in J2000 frame
+    
+    """
     def convert_to_j2000(x,y,z,vx,vy,vz,date,cov,frame):
         """
         Convert position and velocity to J2000 using Orekit.

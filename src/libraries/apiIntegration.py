@@ -680,6 +680,13 @@ def generateDataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_d
             "maxResults": 1
         } for ID in satIDs]
         elsetTruthData = asyncUDLBatchQuery(UDL_token, "elset", params_list, dt)
+    
+    # If a satellite has no TLE data, drop it from list, state vectors, and obs
+    satIDs = elsetTruthData["satNo"].unique()
+    elset_sats = len(satIDs)
+    obsTruthData = obsTruthData[obsTruthData['satNo'].isin(satIDs)]
+    stateTruthData = stateTruthData[stateTruthData['satNo'].isin(satIDs)]
+    
     # Parse TLEs into usable orbital elements
     elsetTruthData["elset"] = elsetTruthData.apply(lambda row: parseTLE(row['line1'], row['line2']), axis=1)
     
@@ -720,14 +727,23 @@ def generateDataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_d
         "Total Runtime": total_elapsed_time,
         "Desired Satellite Count": requested_sats,
         "Satellites with Observations": obs_sats,
-        "Observed Satellites with Orbit Information": orbit_sats}
+        "Observed Satellites with SV Information": orbit_sats,
+        "Observed Satellites with SV and TLE Information": elset_sats}
     
     return dataset, obsTruthData, stateTruthData, elsetTruthData, satIDs, performance_data
 
 def saveDataset(ref_obs,obs_data,ref_track,track_data,ref_sv,ref_elset,output_path):
     '''
     Saves obtained data to a json file in the format:
-        TODO
+        output_json: {
+            'dataset_obs': Dataframe 
+            'dataset_elset': Dataframe
+            'reference': Dataframe containing:
+                groupedObs
+                groupedObsIds
+                groupedElsets
+                groupedElsetIds
+            }
     
     Args:
         ref_obs (Pandas DataFrame): Dataframe of "truth" observations.
@@ -779,8 +795,10 @@ def saveDataset(ref_obs,obs_data,ref_track,track_data,ref_sv,ref_elset,output_pa
     )
     
     obs_ids = ref_obs.groupby('satNo')['id'].agg(list).to_dict()
-    orbit_data['groupedIds'] = orbit_data['satNo'].map(obs_ids)
+    elset_ids = ref_track.groupby('satNo')['id'].agg(list).to_dict()
+    orbit_data['groupedObsIds'] = orbit_data['satNo'].map(obs_ids)
     orbit_data['groupedObs'] = orbit_data['satNo'].map(ref_obs_list)
+    orbit_data['groupedElsetIds'] = orbit_data['satNo'].map(elset_ids)
     orbit_data['groupedElsets'] = orbit_data['satNo'].map(ref_track_list)
     
     orbit_data['cov_matrix'] = [

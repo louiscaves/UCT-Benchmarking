@@ -175,8 +175,7 @@ def TLEGeneration(ref_obs, ref_sv):
                                 'meanMotionDDot', 'origObjectId'
                                 ])
 
-    
-    IODresults = gaussSorter(binned[:2]) #Remove limiting 2 once testing is done
+    IODresults = gaussSorter(binned[6:8]) #Remove limiting 2 once testing is done
     # Find the states from the data
     # Pull the tuplet for each satellite
     for j in range(len(IODresults)):
@@ -202,7 +201,7 @@ def TLEGeneration(ref_obs, ref_sv):
             continue
 
         ################### GENERATE STATIC TLE TEMPLATE
-        templateLine1 = "1 99999U 23001A   25160.00000000  .00000000  00000-0  00000-0 0  9999"
+        templateLine1 = "1 99999U 00000A   25160.00000000  .00000000  00000-0  00000-0 0  9999"
         templateLine2 = "2 99999  98.0000 000.0000 0001000 000.0000 000.0000 15.00000000  9999"
         # Create TLE template
         templateTLE = TLE(templateLine1, templateLine2)
@@ -231,8 +230,25 @@ def TLEGeneration(ref_obs, ref_sv):
         TS_PV_initial = TimeStampedPVCoordinates(absdate,  position_initial, velocity_initial)
         IOD = CartesianOrbit(TS_PV_initial, target_frame, Mu_earth)
         IOD_STATE = SpacecraftState(IOD)
-        IOD_TLE = TLE.stateToTLE(IOD_STATE, templateTLE, fixedPoint)
-
+        try:
+            IOD_TLE = TLE.stateToTLE(IOD_STATE, templateTLE, fixedPoint)
+        except orekit.JavaError as e:
+            print('Error in TLE Generation:', e)
+            print('Skipping Window.')
+            df_output.loc[j,'origObjectId'] = None
+            df_output.loc[j,'NORAD_ID'] = IODresult[0]   
+            df_output.loc[j,'TLE1'] = None
+            df_output.loc[j,'TLE2'] = None
+            df_output.loc[j,'meanMotion'] = None
+            df_output.loc[j,'semiMajorAxis'] = None
+            df_output.loc[j,'eccentricity'] = None
+            df_output.loc[j,'inclination'] = None
+            df_output.loc[j,'raan'] = None
+            df_output.loc[j,'epoch'] = None
+            df_output.loc[j,'bStar'] = None
+            df_output.loc[j,'meanMotionDot'] = None
+            df_output.loc[j,'meanMotionDDot'] = None
+            continue
 
         PV_ALL = IODstates1['state']
         epoch_ALL = IODstates1['obTime']

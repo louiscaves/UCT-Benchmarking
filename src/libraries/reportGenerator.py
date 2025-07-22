@@ -243,6 +243,10 @@ pdf.image(graph_filename, x=10, y=120, w=90)
 pdf.set_xy(10,200)
 
 
+
+#### RESIDUAL REFERENCE TABLE
+pdf.set_font("Times", style="B", size=6)
+
 total_table_height = 100  # mm
 num_rows = len(residual_ref)
 row_height = total_table_height / num_rows

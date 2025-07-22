@@ -201,7 +201,7 @@ def TLEGeneration(ref_obs, ref_sv):
             continue
 
         ################### GENERATE STATIC TLE TEMPLATE
-        templateLine1 = "1 99999U 23001A   25160.00000000  .00000000  00000-0  00000-0 0  9999"
+        templateLine1 = "1 99999U 00000A   25160.00000000  .00000000  00000-0  00000-0 0  9999"
         templateLine2 = "2 99999  98.0000 000.0000 0001000 000.0000 000.0000 15.00000000  9999"
         # Create TLE template
         templateTLE = TLE(templateLine1, templateLine2)

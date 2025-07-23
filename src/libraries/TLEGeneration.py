@@ -48,6 +48,18 @@ import numpy as np
 import matplotlib.pyplot as plt
 
 def TLEGeneration(ref_obs, ref_sv):
+    """
+    Takes observations and states and makes crude TLEs out of them
+    
+    Parameters:
+        ref_obs dataframe containing all the observations
+        ref_sv dataframe containing all the state vectors
+        
+    Returns:
+    df_output dataframe containing all TLEs
+    """
+
+
     def run_tle_orbit_determination(template_tle: TLE,
                                     
                                     pv_measurements: PV,
@@ -142,16 +154,7 @@ def TLEGeneration(ref_obs, ref_sv):
         return estimated_tle
 
 
-    """
-    Takes observations and states and makes crude TLEs out of them
-    
-    Parameters:
-        ref_obs dataframe containing all the observations
-        ref_sv dataframe containing all the state vectors
-        
-    Returns:
-    df_output dataframe containing all TLEs
-    """
+
 
     ################# GRAB FRAMES, DATA, AND GENERATE EARTH BODY
     UTC = TimeScalesFactory.getUTC()                               # Define UTC time scale.

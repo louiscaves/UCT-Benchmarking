@@ -16,7 +16,7 @@ def _propagate_single(args):
     """Helper function to allow multiprocessing of state propagation"""
     
     state, cov, t_start, t_end, satPars, propagator = args
-    return propagator(state, cov, t_start, t_end, 100, satPars)
+    return propagator(state, cov, t_start, t_end, 10, satPars)
 
 def _propagate_single_TLE(args):
     """Helper function to allow multiprocessing of TLE propagation"""
@@ -226,6 +226,7 @@ def stateMetrics(ref, candidate, propagator, elset_mode=False):
 
     point_size = ref.shape[0]
     stats = pd.DataFrame()
+    stats['satNo'] = ref['satNo'].copy()
     
     if elset_mode:   
         # Propagate reference to candidate epochs

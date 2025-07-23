@@ -46,6 +46,7 @@ pdf = MyPDF()
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
 MAX_Y = 270
+custom_color_red = (195/255, 41/255, 44/255)
 
 with open('../data/raw_results.json', 'r') as file:
     data = json.load(file)
@@ -133,7 +134,7 @@ row_height = total_table_height / num_rows
 row_height = 5
 
 
-State_label = ["MD P-Score",
+State_label = ["NORAD ID","MD P-Score",
               "Pos. Error Norm", "Vel. Error Norm","Total Bias", "NEES P-Score"]
 pdf.set_x(pdf.l_margin)
 pdf.cell(col_width/2, row_height, "Orbit", border=1, align="C")
@@ -147,7 +148,7 @@ for x in range(number):
 
     pdf.cell(col_width/2, row_height, str(x + 1), border=1, align="C")
     states_current = states[x]
-    #pdf.cell(col_width, row_height, str(states_current["Mahalanobis Distance"]), border=1, align="C")
+    pdf.cell(col_width, row_height, str(states_current["satNo"]), border=1, align="C")
     pdf.cell(col_width, row_height, str(states_current["MD P-Score"]), border=1, align="C")
     pdf.cell(col_width, row_height, str(states_current["Position Error Norm"]), border=1, align="C")
     pdf.cell(col_width, row_height, str(states_current["Velocity Error Norm"]), border=1, align="C")
@@ -219,11 +220,12 @@ for i in range(len(residual_ref)):
     mean.append(residual_ref[i]["Mean"])
     std.append(residual_ref[i]["std"])
 
-plt.bar(range(number), mean, yerr=std, capsize=5, color='skyblue', edgecolor='black')
+plt.bar(range(number), mean, yerr=std, capsize=5, color = custom_color_red, edgecolor='black')
 
 # Add labels
 plt.ylabel('Rad')
-plt.title('Mean Canidate Residuals with Standard Deviation')
+plt.xlabel('Orbit Number')
+plt.title('Mean Reference Residuals with Standard Deviation')
 
 plt.grid(True, axis='y', linestyle='--', alpha=0.7)
 plt.tight_layout()
@@ -252,7 +254,7 @@ num_rows = len(residual_ref)
 row_height = total_table_height / num_rows
 row_height = 5
 residual_ref_label = ["RMSE","Mean",
-              "std"]
+              "std deviaiton"]
 pdf.set_x(pdf.l_margin)
 pdf.cell(col_width/2, row_height, "Orbit", border=1, align="C")
 for label in residual_ref_label:
@@ -327,10 +329,11 @@ for i in range(len(residual_cand)):
     mean.append(residual_cand[i]["Mean"])
     std.append(residual_cand[i]["std"])
 
-plt.bar(range(number), mean, yerr=std, capsize=5, color='skyblue', edgecolor='black')
+plt.bar(range(number), mean, yerr=std, capsize=5, color= custom_color_red, edgecolor='black')
 
 # Add labels
 plt.ylabel('Rad')
+plt.xlabel('Orbit Number')
 plt.title('Mean Canidate Residuals with Standard Deviation')
 
 plt.grid(True, axis='y', linestyle='--', alpha=0.7)
@@ -356,7 +359,7 @@ num_rows = len(residual_cand)
 row_height = total_table_height / num_rows
 row_height = 5
 residual_cand_label = ["RMSE","Mean",
-              "std"]
+              "std deviation"]
 
 pdf.set_xy(110,200)
 pdf.cell(col_width/2, row_height, "Orbit", border=1, align="C")

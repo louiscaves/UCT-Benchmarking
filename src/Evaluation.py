@@ -37,11 +37,11 @@ if __name__ == "__main__":
     # Perform orbit association
     print("Associating orbits")
     associated_orbits, association_results, nonassociated_orbits = orbitAssociation(ref_orbits, uctp_output, ephemerisPropagator)
-    #associated_orbits.to_csv("associated_orbits.csv", index=False)
+    associated_orbits.to_csv("associated_orbits.csv", index=False)
 
     # Obtain binary metrics
     print("Computing binary metrics")
-    #binary_results = binaryMetrics(ref_obs,associated_orbits)
+    binary_results = binaryMetrics(ref_obs,associated_orbits)
 
     # Obtain orbit state metrics
     print("Computing state metrics")
@@ -49,12 +49,12 @@ if __name__ == "__main__":
 
     # Obtain residual metrics
     print("Computing residual metrics")
-    #residual_cand_results = residualMetrics(ref_obs, uctp_output, ephemerisPropagator, False)
-    #residual_ref_results = residualMetrics(ref_obs, associated_orbits, ephemerisPropagator, True)
+    residual_cand_results = residualMetrics(ref_obs, uctp_output, ephemerisPropagator, False)
+    residual_ref_results = residualMetrics(ref_obs, associated_orbits, ephemerisPropagator, True)
 
     # Output metrics
     print("Saving...")
-    #evals = evaluationReport(association_results, binary_results, state_results, residual_ref_results, residual_cand_results)
+    evals = evaluationReport(association_results, binary_results, state_results, residual_ref_results, residual_cand_results)
 
     # Output Report PDF
     print("Outputting to PDF")

@@ -38,8 +38,8 @@ if __name__ == "__main__":
     # TODO: For now, we're just using default data/calibration satellites
     satIDs = np.array([1328, 5398, 7646, 8820, 16908, 19751, 20026, 22195, 22314, 22824, 23613, 24876, 25544, 26360, 27566, 27944, 32711, 36508, 39070, 39086, 39504, 40730, 41240, 41335, 42915, 43476, 43477, 43873, 46826, 48859])
     
-    timeframe = 32
-    timeunit = 'hours'
+    timeframe = 7
+    timeunit = 'days'
     end_timestamp = 'now'
     
     '''
@@ -87,7 +87,6 @@ if __name__ == "__main__":
     
 
 
-
     # Perform API call and obtain obs data, reference orbits, and decorrelated dataset
     # This function already handles intersection conflicts
     dataset, obsTruthData, svTruthData, elsetTruthData, satIDs, performance_info = apiI.generateDataset(UDL_token, ESA_token, satIDs, timeframe, timeunit, endTime=end_timestamp)
@@ -97,11 +96,6 @@ if __name__ == "__main__":
     
     # Perform TLE generation
     #TLETruthData = TLEGeneration(obsTruthData, svTruthData)
-
-
-    binned, _ = binTracks(obsTruthData, svTruthData)
-    print(binned)
-    TLETruthData = TLEGeneration(obsTruthData, svTruthData)
     t.mark('TLE Generation')
     
     # Verify there's enough data for a full set
@@ -125,12 +119,11 @@ if __name__ == "__main__":
     t.mark('Save JSON')
     
     '''
-    output_json = apiI.saveDataset(obsTruthData, dataset, svTruthData, elsetTruthData, './data/Patrick_answer_key.json')
+    output_json = apiI.saveDataset(obsTruthData, dataset, obsTruthData[['id','satNo','ra','declination']],obsTruthData[['id','ra','declination']], svTruthData, elsetTruthData, './data/Patrick_answer_key.json')
     
     with open('./data/Patrick_obs_output_dataset.json', 'w') as f:
         json.dump(output_json['dataset_obs'], f)
     '''
-    
     
     #o, d, s, e = apiI.loadDataset('./data/output_dataset.json')
     t.mark('Load JSON')

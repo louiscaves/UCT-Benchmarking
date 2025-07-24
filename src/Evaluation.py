@@ -13,7 +13,8 @@ import numpy as np
 import subprocess
 
 # === Import Local Dependencies ==
-from libraries.readData import readData
+#from libraries.readData import readData
+from libraries.apiIntegration import loadDataset, generateCov
 from libraries.propagator import monteCarloPropagator, ephemerisPropagator,TLEpropagator
 from libraries.orbitAssociation import orbitAssociation
 from libraries.stateMetrics import stateMetrics
@@ -32,11 +33,16 @@ if __name__ == "__main__":
     os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
     print("Reading data")
-    ref_obs, ref_orbits, _, uctp_output = readData('./data/ref_obs.csv','./data/ref_orbits.csv','./data/dataset.csv', './data/uctp_output.json')
+    ref_obs, obs_data, ref_track, track_data, ref_sv, ref_elset = loadDataset('./data/output_dataset.json')
+    
+    # Load uctp_output df
+    uctp_output = pd.read_json('./data/uctp_output.json')
+    uctp_output['epoch'] = pd.to_datetime(uctp_output['epoch'])
+    uctp_output = generateCov(uctp_output)
 
     # Perform orbit association
     print("Associating orbits")
-    associated_orbits, association_results, nonassociated_orbits = orbitAssociation(ref_orbits, uctp_output, ephemerisPropagator)
+    associated_orbits, association_results, nonassociated_orbits = orbitAssociation(ref_sv, uctp_output, ephemerisPropagator)
     #associated_orbits.to_csv("associated_orbits.csv", index=False)
 
     # Obtain binary metrics
@@ -45,7 +51,7 @@ if __name__ == "__main__":
 
     # Obtain orbit state metrics
     print("Computing state metrics")
-    state_results = stateMetrics(ref_orbits, associated_orbits, monteCarloPropagator)
+    state_results = stateMetrics(ref_sv, associated_orbits, monteCarloPropagator)
 
     # Obtain residual metrics
     print("Computing residual metrics")
@@ -58,7 +64,7 @@ if __name__ == "__main__":
 
     # Output Report PDF
     print("Outputting to PDF")
-    subprocess.run([sys.executable, "libraries/reportGenerator.py"])
+    #subprocess.run([sys.executable, "libraries/reportGenerator.py"])
 
     end = time.perf_counter()
     # Print time elapsed

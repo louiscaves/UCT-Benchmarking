@@ -11,13 +11,14 @@ import heapq
 
 from libraries.orbitCoverage import orbitCoverage
 
-def binTracks(ref_obs, ref_sv):
+def binTracks(ref_obs, ref_sv, cutoff=90):
     '''
     Bins a set of observations into pseudo "tracks" for TLE generation.
 
     Args:
         ref_obs (Pandas DataFrame): Dataframe of observations to bin.
         ref_sv (Pandas DataFrame): Associated list of reference orbital state vectors.
+        cutoff (int): Time gap to constitute a "track", in minutes. Defaults to 90.
 
     Returns:
         List: List of binned Dataframes in (satNo, period in sec, df) tuple pairs.
@@ -93,15 +94,16 @@ def binTracks(ref_obs, ref_sv):
     # Split each bin into tracks based on time gaps
     # --------------------------------------------------------------------
     tracks = []
+    
+    # Define the time gap threshold
+    threshold = pd.Timedelta(minutes=90)
+    
     for sat, obs in bins:
         # Get orbital period in seconds for this satellite
         P = periods.get(sat)
         if not P or not np.isfinite(P):
             metrics[3] += 1  # No valid period
             continue
-
-        # Define the time gap threshold (90% of orbital period)
-        threshold = pd.Timedelta(seconds=0.9 * P)
 
         # Sort observations by time (stable sort)
         obs_sorted = obs.sort_values('obTime', kind='mergesort')

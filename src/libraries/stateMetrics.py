@@ -230,6 +230,7 @@ def stateMetrics(ref, candidate, propagator, elset_mode=False):
 
     point_size = ref.shape[0]
     stats = pd.DataFrame()
+    stats['satNo'] = ref['satNo'].copy()
     
     if elset_mode:   
         # Propagate reference to candidate epochs

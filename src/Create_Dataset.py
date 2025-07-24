@@ -119,11 +119,12 @@ if __name__ == "__main__":
     #output_json = apiI.saveDataset(obsTruthData, dataset, svTruthData, elsetTruthData, './data/output_dataset.json')
     t.mark('Save JSON')
     
+    '''
     output_json = apiI.saveDataset(obsTruthData, dataset, obsTruthData[['id','satNo','ra','declination']],obsTruthData[['id','ra','declination']], svTruthData, elsetTruthData, './data/Patrick_answer_key.json')
     
     with open('./data/Patrick_obs_output_dataset.json', 'w') as f:
         json.dump(output_json['dataset_obs'], f)
-    
+    '''
     
     #o, d, s, e = apiI.loadDataset('./data/output_dataset.json')
     t.mark('Load JSON')

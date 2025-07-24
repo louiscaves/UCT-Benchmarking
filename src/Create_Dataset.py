@@ -38,8 +38,8 @@ if __name__ == "__main__":
     # TODO: For now, we're just using default data/calibration satellites
     satIDs = np.array([1328, 5398, 7646, 8820, 16908, 19751, 20026, 22195, 22314, 22824, 23613, 24876, 25544, 26360, 27566, 27944, 32711, 36508, 39070, 39086, 39504, 40730, 41240, 41335, 42915, 43476, 43477, 43873, 46826, 48859])
     
-    timeframe = 4
-    timeunit = 'hours'
+    timeframe = 7
+    timeunit = 'days'
     end_timestamp = 'now'
     
     '''
@@ -97,11 +97,6 @@ if __name__ == "__main__":
     
     # Perform TLE generation
     #TLETruthData = TLEGeneration(obsTruthData, svTruthData)
-
-
-    #binned, _ = binTracks(obsTruthData, svTruthData)
-    #print(binned)
-    #TLETruthData = TLEGeneration(obsTruthData, svTruthData)
     t.mark('TLE Generation')
     
     # Verify there's enough data for a full set
@@ -124,12 +119,10 @@ if __name__ == "__main__":
     #output_json = apiI.saveDataset(obsTruthData, dataset, svTruthData, elsetTruthData, './data/output_dataset.json')
     t.mark('Save JSON')
     
-    '''
-    output_json = apiI.saveDataset(obsTruthData, dataset, svTruthData, elsetTruthData, './data/Patrick_answer_key.json')
+    output_json = apiI.saveDataset(obsTruthData, dataset, obsTruthData[['id','satNo','ra','declination']],obsTruthData[['id','ra','declination']], svTruthData, elsetTruthData, './data/Patrick_answer_key.json')
     
     with open('./data/Patrick_obs_output_dataset.json', 'w') as f:
         json.dump(output_json['dataset_obs'], f)
-    '''
     
     
     #o, d, s, e = apiI.loadDataset('./data/output_dataset.json')
@@ -137,9 +130,9 @@ if __name__ == "__main__":
     
     t.report()
     
-    svTruthData['cov_matrix'] = svTruthData['cov_matrix'].apply(lambda arr: json.dumps(arr.tolist()))
-    obsTruthData.to_csv("./data/ref_obs.csv", index=False)
-    svTruthData.to_csv("./data/ref_orbits.csv", index=False)
-    dataset.to_csv("./data/dataset.csv", index=False)
+    #svTruthData['cov_matrix'] = svTruthData['cov_matrix'].apply(lambda arr: json.dumps(arr.tolist()))
+    #obsTruthData.to_csv("./data/ref_obs.csv", index=False)
+    #svTruthData.to_csv("./data/ref_orbits.csv", index=False)
+    #dataset.to_csv("./data/dataset.csv", index=False)
     
     # Send to UCTP...

@@ -302,7 +302,7 @@ def windowMain(codes, UDL_token):
         end_epoch = dt.datetime.now()
 
         # Define the slide resolution
-        slide_res = window_size/10
+        slide_res = window_size/5
 
         # Define the initial batch size
         initial_batch_size = 5*window_size

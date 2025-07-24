@@ -124,7 +124,7 @@ def retrieveResiduals(args):
         'std': sigma
     }
 
-def residualMetrics(ref_obs, mode_df, propFunc, flag, flag2=True):
+def residualMetrics(ref_obs, mode_df, propFunc, flag, flag2=False):
     '''
     The following function determines the residual metrics between propagated 
     observations and a list of reference orbits. The residuals are determined 
@@ -137,7 +137,7 @@ def residualMetrics(ref_obs, mode_df, propFunc, flag, flag2=True):
     flag - Boolean to represent the mode_df used
         --> True  :  use associated_orbits dataframe
         --> False :  use the uctp_output dataframe
-    flag2 - Boolean to represent the type of orbital estimate input. Defaults to True.
+    flag2 - Boolean to represent the type of orbital estimate input. Defaults to False.
         --> True  :  use TLE as input
         --> False :  use SV as input
 
@@ -318,7 +318,7 @@ def compareTLEs(TLE1Line1, TLE1Line2, TLE2Line1, TLE2Line2):
         'meanAnomalyDegDif': MDif
     }
 
-def residualMetricsTLE(ref_obs, mode_df, propFunc, flag, flag2=True):
+def residualMetricsTLE(ref_obs, mode_df, propFunc, flag, flag2=False):
     '''
     The following function determines the residual metrics between propagated 
     candidate TLE and a list of trackTLEs. The residuals are determined 

@@ -1,3 +1,6 @@
+# Import varaibles from config file
+import config 
+
 def  monteCarloPropagator(stateVector,covariance,initialEpoch,finalEpoch,N=0,satelliteParameters = [1000,13.873,0,0]):
 # Function to propagate state vector and covariance using Monte Carlo Simulation with a specified number of sample points
 ## Inputs:
@@ -21,8 +24,9 @@ def  monteCarloPropagator(stateVector,covariance,initialEpoch,finalEpoch,N=0,sat
 
     #unpack parameters list
     satelliteMass, crossSectionalArea, dragCoefficient, solarCoefficient= satelliteParameters
-    dragCoefficient = 2.1 # Default drag coefficient for boxwing satellite
-    solarCoefficient = 1.5 # Default solar radiation pressure coefficient for boxwing
+    dragCoefficient = config.dragCoef # Default drag coefficient 
+    solarCoefficient = config.solarRadPresCoef # Default solar radiation pressure coefficient 
+    # Set perterbations to 0 if no mass or area given
     if satelliteMass == 0 or crossSectionalArea == 0:
         satelliteMass = 1000.0
         crossSectionalArea = 10.0
@@ -34,6 +38,7 @@ def  monteCarloPropagator(stateVector,covariance,initialEpoch,finalEpoch,N=0,sat
     dragCoefficient = float(dragCoefficient)
     solarCoefficient = float(solarCoefficient)
     # Convert km to meters if necessary (if radius < 100,000)
+    convertFlag = False
     if np.linalg.norm(stateVector[0:3]) < 100000:
         stateVector = stateVector * 1000
         covariance = 1e9 * covariance
@@ -72,26 +77,9 @@ def  monteCarloPropagator(stateVector,covariance,initialEpoch,finalEpoch,N=0,sat
 
     # Convert Python datetime to orekit AbsoluteDate
     utc = TimeScalesFactory.getUTC()
-    initialAbsDate = AbsoluteDate(
-    initialEpoch.year, 
-    initialEpoch.month, 
-    initialEpoch.day, 
-    initialEpoch.hour, 
-    initialEpoch.minute, 
-    initialEpoch.second + initialEpoch.microsecond / 1e6,  # convert microseconds to fractional seconds
-    utc
-    )
+    initialAbsDate = datetime2AbsDate(initialEpoch,utc)
 
-    finalAbsDate = AbsoluteDate(
-    finalEpoch.year, 
-    finalEpoch.month, 
-    finalEpoch.day, 
-    finalEpoch.hour, 
-    finalEpoch.minute, 
-    finalEpoch.second + finalEpoch.microsecond / 1e6,  # convert microseconds to fractional seconds
-    utc
-    )
-
+    finalAbsDate = datetime2AbsDate(finalEpoch,utc)
 
     # define constant(s) and reference frame from orekit
     mu = Constants.WGS84_EARTH_MU
@@ -193,7 +181,6 @@ def  monteCarloPropagator(stateVector,covariance,initialEpoch,finalEpoch,N=0,sat
         return finalStateVector
     
 
-
 def  ephemerisPropagator(stateVector,initialEpoch,finalEpoch,satelliteParameters = [1000,13.873,0,0]):
 # Function to propagate state vector to multiple epochs using Orekit Ephemeris Propagator
 ## Inputs:
@@ -214,8 +201,9 @@ def  ephemerisPropagator(stateVector,initialEpoch,finalEpoch,satelliteParameters
 
     #unpack parameters list
     satelliteMass, crossSectionalArea, dragCoefficient, solarCoefficient= satelliteParameters
-    dragCoefficient = 2.1 # Default drag coefficient for boxwing satellite
-    solarCoefficient = 1.5 # Default solar radiation pressure coefficient for boxwing
+    dragCoefficient = config.dragCoef # Default drag coefficient for boxwing satellite
+    solarCoefficient = config.solarRadPresCoef # Default solar radiation pressure coefficient for boxwing
+    # Set perterbations to 0 is mass or area not given
     if satelliteMass == 0 or crossSectionalArea == 0:
         satelliteMass = 1000.0
         crossSectionalArea = 10.0
@@ -264,11 +252,17 @@ def  ephemerisPropagator(stateVector,initialEpoch,finalEpoch,satelliteParameters
    
     utc = TimeScalesFactory.getUTC()
 
-    # Split obs list at the state epoch into backward and forward propagation lists
-    t_obs_before = [datetime2AbsDate(t_ob,utc) for t_ob in finalEpoch if t_ob < initialEpoch]
-    t_obs_after = [datetime2AbsDate(t_ob,utc) for t_ob in finalEpoch if t_ob >= initialEpoch]
-  
+    # Convert finalEpoch to list of AbsoluteDate objects
+    if isinstance(finalEpoch, list):
+        t_obs = [datetime2AbsDate(o,utc) for o in finalEpoch]
+    else:
+        t_obs = [datetime2AbsDate(finalEpoch,utc)]
+
+    # Split times list into backward and forward propagation lists
     initialAbsDate = datetime2AbsDate(initialEpoch,utc)
+    t_obs_before = [o for o in t_obs if o.compareTo(initialAbsDate) < 0]
+    t_obs_after = [o for o in t_obs if o.compareTo(initialAbsDate) >= 0]
+
 
     # define constant(s) and reference frame from orekit
     mu = Constants.WGS84_EARTH_MU
@@ -322,16 +316,19 @@ def  ephemerisPropagator(stateVector,initialEpoch,finalEpoch,satelliteParameters
     )
     propagator_num.addForceModel(srp)
 
+    # Set up ephemeris generator to recover multiple states at different times from a single propagation call
     ephemerisGenerator = propagator_num.getEphemerisGenerator()
 
     t_before_state_list=[]
     t_after_state_list=[]
     # Propagate forward state vector
     if t_obs_after:
+        # Propagate to final time in input list
         finalAbsDate = t_obs_after[-1]
         propagator_num.setInitialState(initial_state)
         finalMeanState = propagator_num.propagate(finalAbsDate)
         ephemeris = ephemerisGenerator.getGeneratedEphemeris()
+        # Recoved propagated state at all times in forward list from generated ephemeris
         for t in t_obs_after:
             state = ephemeris.propagate(t)
             pv = state.getPVCoordinates()
@@ -339,11 +336,14 @@ def  ephemerisPropagator(stateVector,initialEpoch,finalEpoch,satelliteParameters
             if convertFlag:
                 stateVector = 1e-3 * stateVector
             t_after_state_list.append(stateVector)
+    # Propagate backward state vector        
     if t_obs_before:
+        # Back propagate to first time in input list
         finalAbsDate = t_obs_before[0]
         propagator_num.setInitialState(initial_state)
         finalMeanState = propagator_num.propagate(finalAbsDate)
         ephemeris = ephemerisGenerator.getGeneratedEphemeris()
+        # Recover propgagted states at all times in backward list from generated ephemeris
         for t in t_obs_before:
             state = ephemeris.propagate(t)
             pv = state.getPVCoordinates()
@@ -351,17 +351,19 @@ def  ephemerisPropagator(stateVector,initialEpoch,finalEpoch,satelliteParameters
             if convertFlag:
                 stateVector = 1e-3 * stateVector
             t_before_state_list.append(stateVector)
-            
+
+    # Append backward and forward state lists to return a list of state vectors corresponding to the times given in input list         
     return t_before_state_list + t_after_state_list
 
-def TLEpropagator(TLEline1, TLEline2, finalEpoch):
+
+def TLEpropagator(input1, input2, finalEpoch):
     '''
     Funciton to propagate a TLE using Orekit's SGP4 propagator.
 
     inputs:
-    TLEline1: str, first line of TLE OR 6x1 numpy array, state vector in J2000 ECI Frame
-    TLEline2: str, second line of TLE OR datetime object, epoch of state vector
-    finalEpoch: list of datetime object, epoch to propagate to in chrono order
+    input1: str, first line of TLE OR 6x1 numpy array, state vector in J2000 ECI Frame
+    input2: str, second line of TLE OR datetime object, epoch of state vector
+    finalEpoch: list of datetime object, epoch to propagate to in chronological order
     
     outputs:
     finalTLEline1: list of str, first line of propagated TLE
@@ -382,13 +384,18 @@ def TLEpropagator(TLEline1, TLEline2, finalEpoch):
 
     utc = TimeScalesFactory.getUTC()
 
-    fixedPoint = FixedPointTleGenerationAlgorithm() # convert propagated state to TLE
-
+    # algorithm for converting state to TLE
+    fixedPoint = FixedPointTleGenerationAlgorithm() 
 
     # If input is a state vector, convert to TLE
-    if isinstance(TLEline1, str) == False:
-        stateVector = TLEline1
-        initialDateTime = TLEline2
+    convertFlag = False
+    if isinstance(input1, str) == False:
+        stateVector = input1
+        initialDateTime = input2
+        # Convert km to m if necessary
+        if np.linalg.norm(stateVector[0:3]) < 100000:
+            stateVector = stateVector * 1000
+            convertFlag = True
         # Convert state vector to TLE
         from org.orekit.utils import Constants
         from org.orekit.orbits import CartesianOrbit, KeplerianOrbit
@@ -405,7 +412,7 @@ def TLEpropagator(TLEline1, TLEline2, finalEpoch):
         orbit = CartesianOrbit(pvCoordinates, FramesFactory.getEME2000(), initialEpoch, Constants.WGS84_EARTH_MU)
         # Create TLE from CartesianOrbit
         state = SpacecraftState(orbit)
-        #keplerianOrbit = KeplerianOrbit(orbit)  # Convert Cartesian → Keplerian
+        # Template TLE to model generated TLE after, will have the same NORADID and COSPARID
         templateLine1 = "1 99999U 23001A   25160.00000000  .00000000  00000-0  00000-0 0  9999"
         templateLine2 = "2 99999  98.0000 000.0000 0001000 000.0000 000.0000 15.00000000  9999"
         # Create TLE template
@@ -413,27 +420,27 @@ def TLEpropagator(TLEline1, TLEline2, finalEpoch):
         # Generate TLE from state vector
         tle = TLE.stateToTLE(state, templateTLE, fixedPoint)
 
-
+    # If input is a TLE, create orekit TLE object from inputs
     else: 
         # Initialize
-        tle = TLE(TLEline1, TLEline2)
+        tle = TLE(input1, input2)
         initialEpoch = tle.getDate()
 
-    # Convert obs list
+    # Convert finalEpoch to list of AbsoluteDate objects
     if isinstance(finalEpoch, list):
         t_obs = [datetime2AbsDate(o,utc) for o in finalEpoch]
     else:
         t_obs = [datetime2AbsDate(finalEpoch,utc)]
 
-    # Split obs list at the state epoch into backward and forward propagation lists
+    # Split times list into backward and forward propagation lists
     t_obs_before = [o for o in t_obs if o.compareTo(initialEpoch) < 0]
     t_obs_after = [o for o in t_obs if o.compareTo(initialEpoch) >= 0]
 
-
+    # Set up TLE propagator and ephemeris generator
     propagator = TLEPropagator.selectExtrapolator(tle)
     ephemGen = propagator.getEphemerisGenerator()
 
-
+    # Initialize empty lists to store propgated states in
     t_before_line1=[]
     t_before_line2=[]
     t_before_state_list=[]
@@ -441,37 +448,45 @@ def TLEpropagator(TLEline1, TLEline2, finalEpoch):
     t_after_line2=[]
     t_after_state_list=[]
 
-    # Propagate forward state vector
+    # Propagate forward TLE
     if t_obs_after:
+        # Propagate to final time in input list
         finalAbsDate = t_obs_after[-1]
         finalState = propagator.propagate(finalAbsDate)
         ephemeris = ephemGen.getGeneratedEphemeris()
+        # Recover states at all forward times using generated ephemeris
         for t in t_obs_after:
             state = ephemeris.propagate(t)
             finalTLE = TLE.stateToTLE(state,tle,fixedPoint)
             pv = state.getPVCoordinates()
+            # Covert propagated state vector from meters to km
             stateVector = 1e-3 * np.concatenate((np.array(pv.getPosition().toArray()), np.array(pv.getVelocity().toArray())))
+            # Save propagated TLE (line 1 and line 2 as seperate strings)
             t_after_line1.append(finalTLE.getLine1())
             t_after_line2.append(finalTLE.getLine2())
+            # Save final state vector in km and km/s
             t_after_state_list.append(stateVector)
+    # Propagate backward TLE        
     if t_obs_before:
+        # Propagate to first time in input list
         finalAbsDate = t_obs_before[0]
         finalState = propagator.propagate(finalAbsDate)
         ephemeris = ephemGen.getGeneratedEphemeris()
+        # Recover states at all backward times using generated ephemeris
         for t in t_obs_before:
             state = ephemeris.propagate(t)
             finalTLE = TLE.stateToTLE(state,tle,fixedPoint)
             pv = state.getPVCoordinates()
+            # Covert propagated state vector from meters to km
             stateVector = 1e-3 * np.concatenate((np.array(pv.getPosition().toArray()), np.array(pv.getVelocity().toArray())))
+            # Save propagated TLE (line 1 and line 2 as seperate strings)
             t_before_line1.append(finalTLE.getLine1())
             t_before_line2.append(finalTLE.getLine2()) 
+            # Save final state vector in km and km/s
             t_before_state_list.append(stateVector)
 
+    # Append backward and forward state lists to return lists of TLEline1, TLEline2, and state vectors corresponding to the times given in input list         
     return t_before_line1 + t_after_line1, t_before_line2 + t_after_line2, t_before_state_list + t_after_state_list       
-
-
-
-
 
 
 def datetime2AbsDate(datetime_obj,utc):
@@ -496,6 +511,7 @@ def datetime2AbsDate(datetime_obj,utc):
         datetime_obj.second + datetime_obj.microsecond / 1e6,  # convert microseconds to fractional seconds
         utc
     )
+
 
 def orbit2OE(input1, input2):
     """
@@ -525,27 +541,35 @@ def orbit2OE(input1, input2):
 
     utc = TimeScalesFactory.getUTC()
 
+    # If TLE input, use to create Keplerian Orbit object
     if isinstance(input1,str):
         tle = TLE(input1, input2)
         initialEpoch = tle.getDate()
         propagator = TLEPropagator.selectExtrapolator(tle)
         pvCoord = propagator.getPVCoordinates(initialEpoch)
         kep_orbit = KeplerianOrbit(pvCoord, FramesFactory.getEME2000(), initialEpoch, Constants.WGS84_EARTH_MU)
-    else: # State Vector input
+  
+    # If state vector input, used to create Keplerian Orbit object
+    else:
     # Convert to meters if necessary
         stateVector = input1
         epoch = input2
         if np.linalg.norm(stateVector[:3]) < 100000:
             stateVector = stateVector * 1000.0  # Convert km to m
+        # Create orekit PVcoordinates object from state vector components
         position = Vector3D(float(stateVector[0]), float(stateVector[1]), float(stateVector[2]))
         velocity = Vector3D(float(stateVector[3]), float(stateVector[4]), float(stateVector[5]))
         pvCoordinates = PVCoordinates(position, velocity)
 
+        # Create Keplerian Orbit object from state vector and initial epoch
         initialEpoch = datetime2AbsDate(epoch, utc)
         orbit = CartesianOrbit(pvCoordinates, FramesFactory.getEME2000(), initialEpoch, Constants.WGS84_EARTH_MU)
         kep_orbit = KeplerianOrbit(orbit)
 
+    # Find period from semi major axis using kepler laws
     period = 2*np.pi*np.sqrt(kep_orbit.getA()**3/Constants.WGS84_EARTH_MU)
+
+    # Build return dictionary of orbital elements and period
     return {
         'Semi-Major Axis': float(kep_orbit.getA()/1000),  # semi-major axis (meters)
         'Eccentricity': float(kep_orbit.getE()),  # eccentricity
@@ -566,8 +590,8 @@ if __name__ =="__main__":
         initialEpoch = datetime(2025,6,11,12,0,0)
         finalEpoch = datetime(2025,6,11,13,0,0)
 
-        initialState = np.array([7000e3,0,0,0,7500,0])
-        initialCov =  np.array([
+        initialState = 1e3*np.array([7000,0,0,0,7.500,0])
+        initialCov = np.array([
             [10.0, 0.0, 0.0, 0.0, 0.0, 0.0],   # dx uncertainty (e.g., 10 m^2 variance)
             [0.0, 10.0, 0.0, 0.0, 0.0, 0.0],   # dy
             [0.0, 0.0, 10.0, 0.0, 0.0, 0.0],   # dz
@@ -579,9 +603,9 @@ if __name__ =="__main__":
     # Values from UDL, satNo 1328
     if testCase==2:
         initialEpoch = datetime(2025,6,8,8,10,17,342000)
-        finalEpoch = datetime(2025,6,8,9,10,17,342000)
+        finalEpoch = [datetime(2025,6,8,9,10,17,341000),datetime(2025,6,8,9,10,17,341500),datetime(2025,6,8,9,10,17,342500),datetime(2025,6,8,9,10,17,343000),datetime(2025,6,8,9,10,17,342000)]
 
-        initialState = np.array([-7365971.28111,-1331399.7084,1514249.14205,1976.71138257,-5225.284848027,4472.66176583])
+        initialState = 1e-3*np.array([-7365971.28111,-1331399.7084,1514249.14205,1976.71138257,-5225.284848027,4472.66176583])
         initialCov =  1e9*np.array([
             [2.79656e-12, -1.66714e-12, 1.3131e-13, 4.48328e-13, -5.45997e-9, -4.98079e-12],   # dx uncertainty (e.g., 10 m^2 variance)
             [-1.66714e-12, 1.15089e-12, 1.37069e-13, -2.02594e-15, 4.86833e-10, 7.70187e-13],   # dy
@@ -628,8 +652,9 @@ if __name__ =="__main__":
         TLEline1 = initialState
         TLEline2 = initialEpoch
 
-    tleLine1, tleLine2, finalState = TLEpropagator(TLEline1,TLEline2,finalEpoch)
-    print(tleLine1)
-    print(tleLine2)
+
+    _,_,finalState = TLEpropagator(initialState,initialEpoch,finalEpoch)
+    print(finalState)
+    #print(finalCov)
 
 

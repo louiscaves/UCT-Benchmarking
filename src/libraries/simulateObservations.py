@@ -1,5 +1,7 @@
+import config
+
 # Define Functions for simulating observations from TLE or state vector
-def simulateObs(input1, input2, timespan, sensorsDataFrame, positionNoise=0, angularNoise=1/3600, step=10.0, satelliteParameters=[99999, 0, 0]):
+def simulateObs(input1, input2, timespan, sensorsDataFrame, positionNoise=config.positionNoise, angularNoise=config.angularNoise, step=10.0, satelliteParameters=[99999, 0, 0]):
     """
     Simulate RA/Dec observations from TLE using Orekit-generated ephemeris.
 

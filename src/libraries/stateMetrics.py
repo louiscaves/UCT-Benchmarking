@@ -11,12 +11,16 @@ from scipy.stats import chi2
 from concurrent.futures import ProcessPoolExecutor
 from libraries.apiIntegration import TLEToSV
 
+import config
+
 # --- Helper Functions ---
 def _propagate_single(args):
     """Helper function to allow multiprocessing of state propagation"""
     
     state, cov, t_start, t_end, satPars, propagator = args
-    return propagator(state, cov, t_start, t_end, 100, satPars)
+    # Number of monte carlo sample points
+    N = config.monteCarloPoints
+    return propagator(state, cov, t_start, t_end, N, satPars)
 
 def _propagate_single_TLE(args):
     """Helper function to allow multiprocessing of TLE propagation"""

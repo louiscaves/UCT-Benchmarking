@@ -3,6 +3,7 @@
 from orbitCoverage import orbitCoverage
 from propagator import orbit2OE, datetime2AbsDate
 
+import config
 
 def basicScoring(allObs, satData, dataset_partnumber):
     """
@@ -109,25 +110,42 @@ def basicScoring(allObs, satData, dataset_partnumber):
     numObj = len(uniqueSats)
 
     # Orbital coverage thresholds
-    stdCovg = 0.01
+    tooLow = config.tooLowtoInclude
+    thresholds = {
+        "LEO": config.lowCoverage_LEO,
+        "MEO": config.lowCoverage_MEO,
+        "GEO": config.lowCoverage_GEO
+    }
+    # Initialize empty lists to append to for each regime
+    stdCovgSats = []
+    lowCovgSats = []
+    # Loop through regimes to find satallites at each coverage per regime
+    for regime, thresh in thresholds.items():
+        mask = results_df['regime'] == regime
+        stdCovgSats += results_df[mask & (results_df['orbitCoverage'] >= thresh)].satNo.tolist()
+        lowCovgSats += results_df[mask & (results_df['orbitCoverage'] < thresh) & (results_df['orbitCoverage'] >= tooLow)].satNo.tolist()
+    # Count total number of standard and low coverage
+    numStdCovg = len(stdCovgSats)
+    numLowCovg = len(lowCovgSats)
+    '''stdCovg = 0.01
     lowCovg = 0.001
     stdCovgSats = results_df[results_df.orbitCoverage > stdCovg].satNo.tolist()
     numstdCovg = len(stdCovgSats)
     lowCovgSats = results_df[
         (results_df.orbitCoverage > lowCovg) & (results_df.orbitCoverage < stdCovg)
     ].satNo.tolist()
-    numLowCovg = len(lowCovgSats)
+    numLowCovg = len(lowCovgSats)'''
 
     # Track gap categories
-    longGap = 2  # threshold: 2 periods
+    longGap = config.longTrackGap  # threshold: 2 periods
     longGapSats = results_df[results_df.maxGap > longGap].satNo.tolist()
     numLongGap = len(longGapSats)
     stdGapSats = results_df[results_df.maxGap < longGap].satNo.tolist()
     numStdGap = len(stdGapSats)
 
     # Observation count bins
-    lowObsCount = 50
-    highObsCount = 150
+    lowObsCount = config.lowObsCount
+    highObsCount = config.highObsCount
     lowObsSats = results_df[results_df.numObs <= lowObsCount].satNo.tolist()
     numLowObs = len(lowObsSats)
     stdObsSats = results_df[
@@ -150,13 +168,18 @@ def basicScoring(allObs, satData, dataset_partnumber):
     objectCount = partNumber[13]
     fitSpan = int(partNumber[14:])
 
+    # read cutoff percentages from config file
+    highPercentage = config.highPercentage
+    stdPercentage = config.standardPercentage
+    lowPercentage = config.lowPercentage
+
     # Desired object count
     if objectCount == 'S':
-        targetNumObj = 40
+        targetNumObj = config.standardObjectCount
     elif objectCount == 'H':
-        targetNumObj = 80
+        targetNumObj = config.highObjectCount
     elif objectCount == 'L':
-        targetNumObj = 10
+        targetNumObj = config.lowObjectCount
 
     # Initialize scoring flags
     T1 = T2covg = T2Gap = T2Obs = T3covg = T3Gap = T3Obs = T4 = False
@@ -168,31 +191,31 @@ def basicScoring(allObs, satData, dataset_partnumber):
 
     # === Orbital Coverage Analysis ===
     lowRatio = numLowCovg / targetNumObj
-    stdRatio = numstdCovg / targetNumObj
+    stdRatio = numStdCovg / targetNumObj
 
     if targetOrbitCoverage == 'A':  # "All" low coverage
-        covgGood = (lowRatio > 0.9) and (stdRatio > (1 - lowRatio))
+        covgGood = (lowRatio > highPercentage) and (stdRatio > (1 - lowRatio))
         if not covgGood:
-            T2covg = (lowRatio > 0.9) and enoughObj
+            T2covg = (lowRatio > highPercentage) and enoughObj
             if T2covg:
-                dwnCovg = targetNumObj * 0.9 - numLowCovg
+                dwnCovg = targetNumObj * highPercentage - numLowCovg
 
     elif targetOrbitCoverage == 'S':  # Split coverage
-        covgGood = (lowRatio > 0.5) and (stdRatio > 0.5)
+        covgGood = (lowRatio > stdPercentage) and (stdRatio > stdPercentage)
         if not covgGood:
-            T2covg = (lowRatio < 0.5) and enoughObj
+            T2covg = (lowRatio < stdPercentage) and enoughObj
             if T2covg:
-                dwnCovg = targetNumObj * 0.5 - numLowCovg
-            T3covg = (stdRatio < 0.5) and enoughObj
+                dwnCovg = targetNumObj * stdPercentage - numLowCovg
+            T3covg = (stdRatio < stdPercentage) and enoughObj
             if T3covg:
-                dwnSim = targetNumObj * 0.5 - numstdCovg
+                dwnSim = targetNumObj * stdPercentage - numStdCovg
 
     elif targetOrbitCoverage == 'N':  # "None" low coverage
-        covgGood = (lowRatio > (1 - stdRatio)) and (stdRatio > 0.9)
+        covgGood = (lowRatio < (1 - stdRatio)) and (stdRatio > (1-lowPercentage))
         if not covgGood:
-            T3covg = (stdRatio < 0.9) and enoughObj
+            T3covg = (stdRatio < (1-lowPercentage)) and enoughObj
             if T3covg:
-                dwnSim = targetNumObj * 0.9 - numstdCovg
+                dwnSim = targetNumObj * highPercentage - numStdCovg
     else:
         print("Target Coverage Character is not valid")
 
@@ -201,65 +224,65 @@ def basicScoring(allObs, satData, dataset_partnumber):
     stdRatio = numStdGap / targetNumObj
 
     if targetTrackGap == 'A':
-        gapGood = (longRatio > 0.9) and (stdRatio < (1 - longRatio))
+        gapGood = (longRatio > highPercentage) and (stdRatio < (1 - longRatio))
         if not gapGood:
-            T2Gap = (longRatio < 0.9) and enoughObj
+            T2Gap = (longRatio < highPercentage) and enoughObj
             if T2Gap:
-                dwnGap = targetNumObj * 0.9 - numLongGap
+                dwnGap = targetNumObj * highPercentage - numLongGap
 
     elif targetTrackGap == 'S':
-        gapGood = (longRatio > 0.5) and (stdRatio > 0.5)
+        gapGood = (longRatio > stdPercentage) and (stdRatio > stdPercentage)
         if not gapGood:
-            T2Gap = (longRatio < 0.5) and enoughObj
+            T2Gap = (longRatio < stdPercentage) and enoughObj
             if T2Gap:
-                dwnGap = targetNumObj * 0.5 - numLongGap
-            T3Gap = (stdRatio < 0.5) and enoughObj
+                dwnGap = targetNumObj * stdPercentage - numLongGap
+            T3Gap = (stdRatio < stdPercentage) and enoughObj
             if T3Gap:
-                simGap = targetNumObj * 0.5 - numStdGap
+                simGap = targetNumObj * stdPercentage - numStdGap
 
     elif targetTrackGap == 'N':
-        gapGood = (stdRatio > 0.9) and (longRatio > (1 - stdRatio))
+        gapGood = (stdRatio > (1-lowPercentage)) and (longRatio > (1 - stdRatio))
         if not gapGood:
-            T3Gap = (stdRatio < 0.9) and enoughObj
+            T3Gap = (stdRatio < (1-lowPercentage)) and enoughObj
             if T3Gap:
-                simGap = targetNumObj * 0.9 - numStdGap
+                simGap = targetNumObj * highPercentage - numStdGap
     else:
         print("Target track gap Character is not valid")
 
-    # === Observation Count Analysis ===
+    # === Observation Count Analysis === #
     lowRatio = numLowObs / targetNumObj
     stdRatio = numStdObs / targetNumObj
     highRatio = (numStdObs + numhighObs) / targetNumObj
 
     if targetObsCount == 'A':
-        countGood = (lowRatio > 0.9) and (stdRatio > (1 - lowRatio))
+        countGood = (lowRatio > highPercentage) and (stdRatio > (1 - lowRatio))
         if not countGood:
-            T2Obs = (lowRatio < 0.9) and enoughObj
+            T2Obs = (lowRatio < highPercentage) and enoughObj
             if T2Obs:
-                dwnObsLow = targetNumObj * 0.9 - numLowObs
+                dwnObsLow = targetNumObj * highPercentage - numLowObs
                 dwnObsStd = 0
 
     elif targetObsCount == 'S':
-        countGood = (lowRatio > 0.5) and (stdRatio > 0.5)
+        countGood = (lowRatio > stdPercentage) and (stdRatio > stdPercentage)
         if not countGood:
-            T2Obs = ((lowRatio < 0.5) or ((stdRatio < 0.5) and highRatio > 0.5)) and enoughObj
+            T2Obs = ((lowRatio < stdPercentage) or ((stdRatio < stdPercentage) and highRatio > stdPercentage)) and enoughObj
             if T2Obs:
-                dwnObsLow = max([targetNumObj * 0.5 - numLowObs, 0])
-                dwnObsStd = max([targetNumObj * 0.5 - numStdObs, 0])
-            T3Obs = (highRatio < 0.5) and enoughObj
+                dwnObsLow = max([targetNumObj * stdPercentage - numLowObs, 0])
+                dwnObsStd = max([targetNumObj * stdPercentage - numStdObs, 0])
+            T3Obs = (highRatio < stdPercentage) and enoughObj
             if T3Obs:
-                simObs = targetNumObj * 0.5 - numStdObs
+                simObs = targetNumObj * stdPercentage - numStdObs
 
     elif targetObsCount == 'N':
-        countGood = (stdRatio > 0.9) and (lowRatio > (1 - stdRatio))
+        countGood = (stdRatio > (1-lowPercentage)) and (lowRatio > (1 - stdRatio))
         if not countGood:
-            T2Obs = (highRatio > 0.9) and enoughObj
+            T2Obs = (highRatio > (1-lowPercentage)) and enoughObj
             if T2Obs:
                 dwnObsLow = 0
-                dwnObsStd = targetNumObj * 0.9 - numStdObs
-            T3Obs = (highRatio < 0.9) and enoughObj
+                dwnObsStd = targetNumObj * (1-lowPercentage) - numStdObs
+            T3Obs = (highRatio < (1-lowPercentage)) and enoughObj
             if T3Obs:
-                simObs = targetNumObj * 0.9 - numStdObs
+                simObs = targetNumObj * (1-lowPercentage) - numStdObs
     else:
         print("Target Obs count Character is not valid")
 
@@ -271,7 +294,7 @@ def basicScoring(allObs, satData, dataset_partnumber):
         'T4': T4
     }
 
-    true_flag = next((k for k, v in flags.items() if v), None)
+    true_flag = next((k for k, v in flags.items() if v), 'T1')
     return true_flag, orbElems
 
 

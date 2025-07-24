@@ -1,10 +1,10 @@
 # Function to incorporate scoring logic
 
-from orbitCoverage import orbitCoverage
-from propagator import orbit2OE, datetime2AbsDate
+from libraries.orbitCoverage import orbitCoverage
+from libraries.propagator import orbit2OE, datetime2AbsDate
 
 
-def basicScoring(allObs, satData, dataset_partnumber):
+def basicScoring(dataset_partnumber, allObs, satData):
     """
     Score satellite observations based on orbital coverage, observation count, and observation timing.
 
@@ -139,16 +139,18 @@ def basicScoring(allObs, satData, dataset_partnumber):
 
     # === Decode dataset part number ===
     partNumber = dataset_partnumber
-    targetObjects = partNumber[0]
-    targetObjPerc = int(partNumber[1:3])
-    orbitRegime = partNumber[3:6]
-    eventClass = partNumber[6:8]
-    sensorType = partNumber[8:10]
-    targetOrbitCoverage = partNumber[10]
-    targetTrackGap = partNumber[11]
-    targetObsCount = partNumber[12]
-    objectCount = partNumber[13]
-    fitSpan = int(partNumber[14:])
+    targetObjects = partNumber.ObjType
+    targetObjPerc = int(partNumber.ObjDist)
+    orbitRegime = partNumber.Regime
+    eventClass = partNumber.Event
+    sensorType = partNumber.SensorType
+    targetOrbitCoverage = partNumber.PercentOrb
+    targetTrackGap = partNumber.TrackGapPer
+    targetObsCount = partNumber.ObsCount
+    objectCount = partNumber.ObjCount
+    fitSpan = int(partNumber.TimeWindow)
+
+
 
     # Desired object count
     if objectCount == 'S':
@@ -271,7 +273,10 @@ def basicScoring(allObs, satData, dataset_partnumber):
         'T4': T4
     }
 
-    true_flag = next((k for k, v in flags.items() if v), None)
+    true_flag = next((k for k, v in flags.items() if v), 'T1')
+    print(true_flag)
+    thresholds = ['T5', 'T4', 'T3', 'T2', 'T1']
+    true_flag = thresholds.index(true_flag)
     return true_flag, orbElems
 
 

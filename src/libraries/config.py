@@ -43,6 +43,7 @@ lowObjectCount = 10
 ## --- Window Selection: Batch Size for pulling data --- ##
 # (set arbitrarily) #
 batchSizeMultiplier = 10
+batchSizeDecayRate = 0.01
 
 ## --- Propagator Model --- ##
 #  Define default parameters for solar radiation pressure and atmospheric drag

@@ -5,7 +5,7 @@ import ast
 from itertools import product
 
 def codeGenerator(parameters):
-
+    '''create list of combination of user selected dataset parameters'''
     #parse target object parameters
     target_mask = []
     targ_ob_dict = ast.literal_eval(parameters.at[0,'Value'])
@@ -138,14 +138,15 @@ def setRecycler(desired_sets, existing_sets):
     redundant_sets = desired_sets[desired_sets['Dataset Code'].isin(existing_sets['Dataset Code'])]
     desired_sets.drop(index=(desired_sets[desired_sets['Dataset Code'].isin(redundant_sets['Dataset Code'])]).index, inplace=True)
 
-    #create dataset code class
+    #create dataset code class object
     class DatasetCode:
-        regime_ranges = {
+        regime_ranges = { #in kilometers
             'LEO':'<2000',
             'MEO':'2000..35786',
             'GEO':'>35786'
         }
         
+        #dict of regime and all regimes containing that regime
         regime_superiors = {
             'LEO':['LMO','LGO','LHO','LMG','LMH','LGH','ALL'],
             'MEO':['LMO','MGO','MHO','LMG','LMH','MGH','ALL'],
@@ -159,17 +160,20 @@ def setRecycler(desired_sets, existing_sets):
             'GHO':['LGH','MGH','ALL'],
             'ALL':[]}
         
+        #sensor param and sensor param that contains them
         sensor_superiors = {
             'OP': ['OR','RO'],
             'RA': ['RR','RO'],
             'RF': ['OR','RR']}
         
+        #UDL service names
         sensor_type_queries = {
             'OP': 'eoobservation',
             'RA': 'radarobservation',
             'RF': 'rfobservation'
         }
         
+        #dicts of params in order of least to most data required
         obs_count_hierarchy = {'A':0,'S':1,'N':2}
 
         coverage_hierarchy = {'A':0,'S':1,'N':2}
@@ -178,6 +182,7 @@ def setRecycler(desired_sets, existing_sets):
 
         track_gap_hierarchy = {'A':0,'S':1,'N':2}
 
+        #less than function that compares two dataset codes for if one could be recycled from another
         def __lt__(self, other):
             if ((self.ObjType==other.ObjType or self.ObjType=='U')
             and (self.ObjDist<=other.ObjDist or self.ObjDist=='UN')
@@ -223,8 +228,8 @@ def setRecycler(desired_sets, existing_sets):
                         dscode[13],dscode[14:16])
         existing_DatasetCodes.append(dscode)
 
-        #return dict of downsampleable sets
-
+        
+    #return dict of downsampleable sets
     recyclable_sets = dict()
     for dscode in desired_DatasetCodes:
         for existing_dscode in existing_DatasetCodes:
@@ -235,7 +240,7 @@ def setRecycler(desired_sets, existing_sets):
 
     desired_DatasetCodes = [code for code in desired_DatasetCodes if code not in recyclable_sets]
 
-    #return list of remaining sets that cannot be downsampled internally
+    #return list of remaining sets that cannot be downsampled internally, socre by whar can be recycled from the most other sets
     unrecyclable_sets = []
     scores_dict = dict()
     for dscode in desired_DatasetCodes:
@@ -248,6 +253,7 @@ def setRecycler(desired_sets, existing_sets):
     #sort by lowest score
     scores_sorted = np.array(sorted(scores_dict.items(), key=lambda x: x[1]))
 
+    #unrecyclable sets are those with score of zero
     unrecyclable_sets = []
     for s in np.unique(scores_sorted[:,1]):
         

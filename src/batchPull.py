@@ -9,15 +9,19 @@ def batchPull(code,start_epoch,end_epoch,UDL_token):
     code must be DatasetCode object class
 
     start/end epochs UDL date time format
+
+    script pulls large amounts of data from udl rest api
     '''
 
     start_time=UDL.UDL_to_datetime(start_epoch)
     end_time=UDL.UDL_to_datetime(end_epoch)
     batchsize=end_time-start_time
 
+    #return the sensor types that need pulled to provide obs for this code
     sensor_types = [key for key, value_list in code.sensor_superiors.items() if code.SensorType in value_list]
     print(sensor_types)
         
+    #pull regime from code
     if code.Regime in ['LEO','GEO','MEO']:
         regimes = code.Regime
     else:
@@ -25,9 +29,11 @@ def batchPull(code,start_epoch,end_epoch,UDL_token):
         regimes = [key for key, value_list in component_regimes if code.Regime in value_list]
     print(regimes)
 
+    #pull time window from code
     time_window = int(code.TimeWindow)
     print(time_window)
 
+    #assemble parameter dict to feed to query function in 10 minute steps
     set_data = pd.DataFrame()
     param_dict={}
     data_list =list()

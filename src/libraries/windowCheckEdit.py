@@ -3,11 +3,11 @@
 import math
 import numpy as np
 import pandas as pd
-import random
 import libraries.apiIntegration as UDL
 import itertools as it
 import datetime as dt
 from libraries.basicScoringFunction import basicScoring
+import libraries.config as con
 
     
 
@@ -84,7 +84,7 @@ def normalizeTime(data):
 
 
 
-def expFunc(window_size, batch_size, iteration, decay_rate=0.1):
+def expFunc(window_size, batch_size, iteration, decay_rate):
     if batch_size <= window_size:
         return window_size
     return window_size + (batch_size - window_size) * math.exp(-decay_rate * iteration)
@@ -279,7 +279,7 @@ def windowCheck(window_size, batch_size, code, start_epoch, end_epoch, UDL_token
             break
 
         # Determine the new batch size based on iteration and exp func
-        batch_size_current = max(expFunc(window_size, batch_size, i, 0.01), 2.01 * window_size)
+        batch_size_current = max(expFunc(window_size, batch_size, i, con.batchSizeDecayRate), 2.01 * window_size)
         
         # Determine datetime epochs for new batch, allowing for overlap
         start_epoch = start_epoch - dt.timedelta(days = batch_size_current)
@@ -306,11 +306,8 @@ def windowMain(codes, UDL_token):
         # Define final epoch to start
         end_epoch = dt.datetime.now()
 
-        # Define the slide resolution
-        slide_res = window_size/10
-
         # Define the initial batch size
-        initial_batch_size = 5*window_size
+        initial_batch_size = con.batchSizeMultiplier*window_size
 
         # Define initial starting time based on the initial batch size
         start_epoch = end_epoch - dt.timedelta(days = initial_batch_size)

@@ -3,7 +3,7 @@
 from libraries.orbitCoverage import orbitCoverage
 from libraries.propagator import orbit2OE, datetime2AbsDate
 
-import config
+import libraries.config as config
 
 def basicScoring(dataset_partnumber, allObs, satData):
     """

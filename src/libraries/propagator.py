@@ -1,5 +1,5 @@
 # Import varaibles from config file
-import config 
+import libraries.config as config
 
 def  monteCarloPropagator(stateVector,covariance,initialEpoch,finalEpoch,N=0,satelliteParameters = [1000,13.873,0,0]):
 # Function to propagate state vector and covariance using Monte Carlo Simulation with a specified number of sample points

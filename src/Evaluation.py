@@ -14,13 +14,15 @@ import subprocess
 
 # === Import Local Dependencies ==
 #from libraries.readData import readData
-from libraries.apiIntegration import loadDataset, generateCov
+from libraries.apiIntegration import loadDataset
+from libraries.generateCov import generateCov
 from libraries.propagator import monteCarloPropagator, ephemerisPropagator,TLEpropagator
 from libraries.orbitAssociation import orbitAssociation
 from libraries.stateMetrics import stateMetrics
 from libraries.binaryMetrics import binaryMetrics
 from libraries.residualMetrics import residualMetrics
 from libraries.evaluationReport import evaluationReport
+from libraries.generatePDF import generatePDF
 #import libraries.reportGenerator
 
 
@@ -64,6 +66,8 @@ if __name__ == "__main__":
 
     # Output Report PDF
     print("Outputting to PDF")
+    PDF_output_path = './data/evaluation_report.pdf'
+    PDF = generatePDF(evals, PDF_output_path)
     #subprocess.run([sys.executable, "libraries/reportGenerator.py"])
 
     end = time.perf_counter()

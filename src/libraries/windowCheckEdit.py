@@ -187,7 +187,7 @@ def bisect(window_size, batch, thresh_des, code):
         duration = tf - t0
 
         # Check threshold of batch/sub-batch as a whole
-        check, _ = thresholdCheck(bin, thresh_des, code)
+        check = thresholdCheck(bin, thresh_des, code)
 
         # If batch contains valid data and is larger than twice the window size
         if check and (duration >= 2.01 * window_size):

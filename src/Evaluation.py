@@ -62,7 +62,7 @@ if __name__ == "__main__":
 
     # Output metrics
     print("Saving...")
-    evals = evaluationReport(association_results, binary_results, state_results, residual_ref_results, residual_cand_results)
+    evals = evaluationReport(association_results, binary_results, state_results, residual_ref_results, residual_cand_results, './data/raw_results.json')
 
     # Output Report PDF
     print("Outputting to PDF")

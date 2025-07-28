@@ -10,9 +10,9 @@ import json
 import pandas as pd
 from datetime import datetime, timedelta
 
-def evaluationReport(association_results, binary_results, state_results, residual_ref_results, residual_cand_results):
+def evaluationReport(association_results, binary_results, state_results, residual_ref_results, residual_cand_results, output_path):
     '''
-    Generates and saves the PDF/JSON results files containing performance metrics.
+    Generates and saves the JSON result file containing performance metrics.
     
     Args:
         association_results (Dict): Dict of association metrics.
@@ -20,9 +20,10 @@ def evaluationReport(association_results, binary_results, state_results, residua
         state_results (Pandas DataFrame): Dataframe of residual metrics.
         residual_ref_results (Pandas DataFrame): Dataframe of residual metrics WRT reference orbits.
         residual_cand_results (Pandas DataFrame): Dataframe of residual metrics WRT candidate orbits.
+        output_path (str): Output relative path for the JSON result file.
         
     Outputs:
-        eval (Dict): The combined raw evaluation dict saved in raw_results.json.
+        eval (Dict): The combined raw evaluation dict.
     '''
     
     # Convert DataFrame cell arrays to nested lists
@@ -48,7 +49,7 @@ def evaluationReport(association_results, binary_results, state_results, residua
     }
     
     # Save to JSON
-    with open('./data/raw_results.json', 'w') as f:
+    with open(output_path, 'w') as f:
         json.dump(combined_dict, f, indent=2)
         
     return combined_dict

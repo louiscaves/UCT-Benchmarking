@@ -1,3 +1,9 @@
+'''import os
+from pathlib import Path
+
+# Set working directory to the parent of this script's directory (i.e., 'src/')
+os.chdir(Path(__file__).resolve().parent.parent)'''
+
 # Function to incorporate scoring logic
 
 from libraries.orbitCoverage import orbitCoverage
@@ -210,14 +216,14 @@ def basicScoring(dataset_partnumber, allObs, satData):
                 dwnCovg = targetNumObj * stdPercentage - numLowCovg
             T3covg = (stdRatio < stdPercentage) and enoughObj
             if T3covg:
-                dwnSim = targetNumObj * stdPercentage - numStdCovg
+                simCovg = targetNumObj * stdPercentage - numStdCovg
 
     elif targetOrbitCoverage == 'N':  # "None" low coverage
         covgGood = (lowRatio < (1 - stdRatio)) and (stdRatio > (1-lowPercentage))
         if not covgGood:
             T3covg = (stdRatio < (1-lowPercentage)) and enoughObj
             if T3covg:
-                dwnSim = targetNumObj * highPercentage - numStdCovg
+                simCovg = targetNumObj * highPercentage - numStdCovg
     else:
         print("Target Coverage Character is not valid")
 
@@ -300,7 +306,31 @@ def basicScoring(dataset_partnumber, allObs, satData):
     print(true_flag)
     thresholds = ['T5', 'T4', 'T3', 'T2', 'T1']
     true_flag = thresholds.index(true_flag)
-    return true_flag, orbElems
+
+    # Build a dictionary of what needs manipulation
+    flagCoverage = 'T1' if T1 else ('T2' if T2covg else 'T3')
+    flagObsCount = 'T1' if T1 else ('T2' if T2Obs else 'T3')
+    flagTrackGap = 'T1' if T1 else ('T2' if T2Gap else 'T3')
+
+    # Function to return value if variable exists and nan if it does not
+    def safe(var):
+        import numpy as np
+        try:
+            return eval(var)
+        except:
+            return np.nan
+
+    manipulationRequired = {
+        'Obs Count': {'Tier': flagObsCount, 'Number of Downsamples from High obs to std obs': safe('dwnObsStd'),
+                     'Number of downsamples from std to low':  safe('dwnObsLow'), 'Number of obs simf from low to std': safe('simObs'),
+                     'List of satellites with Low Obs count': lowObsSats, 'List of satellites with Standard Obs Count': stdObsSats, 'List of satellites with high obs count': highObsSats},
+        'Orbit Coverage': {'Tier': flagCoverage, 'Number of downsamples required': safe('dwnCovg'), 'Number of simulations required': safe('simCovg'),
+                           'List of satellites with low coverage': lowCovgSats, 'List of satellites with standard coverage': stdCovgSats},
+        'Track Gap': {'Tier': flagTrackGap, 'Number of downsamples required': safe('dwnGap'), 'Number of sims required': safe('simGap'),
+                      'List of satellites with long track gap': longGapSats, 'List of satellites with standard track gap': stdGapSats}
+    }
+    return true_flag, orbElems, manipulationRequired
+
 
 
 if __name__ == '__main__':
@@ -310,13 +340,15 @@ if __name__ == '__main__':
     from orekit.pyhelpers import setup_orekit_curdir
     from datetime import datetime
 
+
+
     orekit.initVM()
     setup_orekit_curdir(from_pip_library=True)
 
 
     partNumber = 'H50GEONEOPSSSS03'
-    satData = pd.read_csv("../data/satelliteData_Full.csv")
-    allObs = pd.read_csv("../data/sampleWindow.csv")
+    satData = pd.read_csv("./data/satelliteData_Full.csv")
+    allObs = pd.read_csv("./data/sampleWindow.csv")
 
-    flag, orbElems = basicScoring(allObs,satData,partNumber)
-    print(flag)
+    flag, orbElems, metadata = basicScoring(allObs,satData,partNumber)
+    print(metadata)

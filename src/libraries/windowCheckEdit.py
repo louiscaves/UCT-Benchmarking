@@ -20,14 +20,17 @@ def batchPull(code, start_epoch, end_epoch, UDL_token):
 
     start/end epochs UDL date time format
     '''
-
+    #convert from udl timedate to python timedate
     start_time=UDL.UDLToDatetime(start_epoch)
     end_time=UDL.UDLToDatetime(end_epoch)
+    #establish batch size
     batchsize=end_time-start_time
 
+    #print sensortypes being queried
     sensor_types = [key for key, value_list in code.sensor_superiors.items() if code.SensorType in value_list]
     print(sensor_types)
-        
+
+    #read regimes being queried    
     if code.Regime in ['LEO','GEO','MEO']:
         regimes = code.Regime
     else:
@@ -35,9 +38,11 @@ def batchPull(code, start_epoch, end_epoch, UDL_token):
         regimes = [key for key, value_list in component_regimes if code.Regime in value_list]
     print(regimes)
 
+    #read time winow
     time_window = int(code.TimeWindow)
     print(time_window)
-
+    
+    #construct parameters for query url from info in dataset code object class
     set_data = pd.DataFrame()
     param_dict={}
     data_list =list()
@@ -55,13 +60,14 @@ def batchPull(code, start_epoch, end_epoch, UDL_token):
 
             steps=dt.timedelta(minutes=0)
             while steps<batchsize:
-            
+                #run query command
                 final_dict = param_dict.copy()
                 final_dict['obTime']=UDL.datetimeToUDL(start_time+steps)+'..'+UDL.datetimeToUDL(start_time+dt.timedelta(minutes=10)+steps)
                 steps +=dt.timedelta(minutes=10)
                 data = UDL.UDLQuery(UDL_token,service,final_dict)
                 if not data.empty:
                     data_list.append(data)
+    #compile call results
     data_compiled = pd.concat(data_list,ignore_index=True)
             
 
@@ -108,6 +114,10 @@ def thresholdCheck(batch_temp, thresh_des, code):
 
 def slide(bin, window_size, code):
 
+    #-------------------------------#
+    print("Slide Entered!")
+    #-------------------------------#
+
     # Initialize best bin variables for loop
     score_best = -1
     bin_best = None
@@ -133,6 +143,10 @@ def slide(bin, window_size, code):
         # Pull the sub_bin from the data
         sub_bin = bin[(bin["epochNormalized"] >= t0) & (bin["epochNormalized"] <= tf)]
         
+        #-------------------------------#
+        print(f"Windowed Bin: {sub_bin["epochNormalized"]}")
+        #-------------------------------#
+
         # Score the sub-bin
         score_temp, orbElems_temp = basicScoring(code, sub_bin, satData = pd.read_csv("data/satelliteData_full.csv"))
         
@@ -140,6 +154,10 @@ def slide(bin, window_size, code):
         if score_temp > score_best:
             score_best = score_temp
             bin_best = sub_bin
+
+        #-------------------------------#
+        print(f"Windowed Bin Score: {score_temp}")
+        #-------------------------------#
 
         # Update the index to pull item with next smallest normalized time
         i -= 1
@@ -153,9 +171,17 @@ def slide(bin, window_size, code):
     # Pull the sub-bin
     sub_bin = bin[(bin["epochNormalized"] >= t0_forced) & (bin["epochNormalized"] <= t_max)]
     
+    #-------------------------------#
+    print(f"Windowed Bin: {sub_bin["epochNormalized"]}")
+    #-------------------------------#
+
     # Score the final bin
     score_temp, orbElems_temp = basicScoring(code, sub_bin, satData = pd.read_csv("data/satelliteData_full.csv"))
     
+    #-------------------------------#
+    print(f"Windowed Bin Score: {score_temp}")
+    #-------------------------------#
+
     # Save the sub-bin if better than the previous iteration
     if score_temp > score_best:
         score_best = score_temp
@@ -191,6 +217,10 @@ def bisect(window_size, batch, thresh_des, code):
 
         # If batch contains valid data and is larger than twice the window size
         if check and (duration >= 2.01 * window_size):
+
+            #-------------------------------#
+            print("Sub-batch is valid and large enough to be bisected.")
+            #-------------------------------#
             
             # Determine the midpoint epoch of the batch
             tm = (t0 + tf) / 2
@@ -201,14 +231,26 @@ def bisect(window_size, batch, thresh_des, code):
             # Pull data to the right with half window size overlap
             bin_right = bin[bin["epochNormalized"] < (tm + 0.5 * window_size)]
 
+            #-------------------------------#
+            print(f"Left Sub-batch: {bin_left["epochNormalized"]}")
+            #-------------------------------#
+
             # Call the recursive bisect function for left sub-batch
             recurse(bin_left)
+
+            #-------------------------------#
+            print(f"Right Sub-batch: {bin_right["epochNormalized"]}")
+            #-------------------------------#
 
             # Call the recursive bisect function for right sub-batch
             recurse(bin_right)
 
         # Bin is valid but is minimum size and must be swept
         elif check:
+
+            #-------------------------------#
+            print("Sub-batch is valid but not large enough to be bisected.")
+            #-------------------------------#
             
             # Call the slide function
             bin_temp, score_temp, orbElems_temp = slide(bin, window_size, code)
@@ -245,6 +287,10 @@ def windowCheck(window_size, batch_size, code, start_epoch, end_epoch, UDL_token
 
         # Determine threshold to beat
         thresh_des = threshold_scores[i]
+
+        #-------------------------------#
+        print(f"Desired threshold: {thresh_des}")
+        #-------------------------------#
         
         # Convert to times to UDL format
         start_epoch_UDL = UDL.datetimeToUDL(start_epoch)
@@ -262,8 +308,17 @@ def windowCheck(window_size, batch_size, code, start_epoch, end_epoch, UDL_token
         # Normalize the epochs
         data_sorted["epochNormalized"] = normalizeTime(data_sorted)
 
+        #-------------------------------#
+        print(f"Current batch: {data_sorted["epochNormalized"]}")
+        print(f"Batch Size: {data_sorted["epochNormalized"].max() - data_sorted["epochNormalized"].min()}")
+        #-------------------------------#
+
         # Initial threshold check
         if thresholdCheck(data_sorted, thresh_des, code):
+
+            #-------------------------------#
+            print("Bisesct Entered!")
+            #-------------------------------#
             
             # Call the bisect function
             bin_temp, score_temp, orbElems_temp = bisect(window_size, data_sorted, thresh_des, code)
@@ -273,6 +328,11 @@ def windowCheck(window_size, batch_size, code, start_epoch, end_epoch, UDL_token
                 score_best = score_temp
                 bin_best = bin_temp
                 orbElems_best = orbElems_temp
+
+        #-------------------------------#
+        else:
+            print("Bisesct Skipped!")
+        #-------------------------------#
 
         # Exit loop if threshold corresponding to that iteration was exceeded
         if score_best >= thresh_des:
@@ -299,6 +359,10 @@ def windowMain(codes, UDL_token):
     # Loop through each code in list
     for code in codes:
 
+        #-------------------------------#
+        print(f"Started Code: {str(code)}")
+        #-------------------------------#
+
         # Convert the code strings to int
         window_size = int(code.TimeWindow)
         window_size = 0.2
@@ -314,7 +378,12 @@ def windowMain(codes, UDL_token):
        
         # Call the windowCheck function to determine the best bin for the given code
         bin_best, score, orbElems = windowCheck(window_size, initial_batch_size, code, start_epoch, end_epoch, UDL_token)
-    
+
+        #-------------------------------#
+        print(f"Best Bin: {bin_best["epochNormalized"]}")
+        print(f"Best Bin Score: {score}")
+        #-------------------------------#
+
         # Convert score to threshold
         thresholds = ['T5', 'T4', 'T3', 'T2', 'T1']
         if score == -1: score = 0

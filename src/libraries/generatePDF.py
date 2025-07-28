@@ -12,8 +12,8 @@ state results, and residual analysis for reference and candidate orbits.
 '''
 
 
-
-with open('../data/raw_results.json', 'r') as file:
+'''
+with open('./data/raw_results.json', 'r') as file:
     data = json.load(file)
     assoc = data.get("association_results")
     binary = data.get("binary_results")[0]
@@ -22,7 +22,9 @@ with open('../data/raw_results.json', 'r') as file:
     residual_cand = data.get("residual_cand_results")
 
     #print(assoc)
+'''
 path =  '../data/report.pdf'
+
 
 def generatePDF(data, output_path = path, path_flag = False):
     if path_flag:
@@ -77,7 +79,7 @@ def generatePDF(data, output_path = path, path_flag = False):
 
 
 
-    os.chdir(os.path.dirname(os.path.abspath(__file__)))
+    #os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
     MAX_Y = 270
     custom_color_red = (195/255, 41/255, 44/255)

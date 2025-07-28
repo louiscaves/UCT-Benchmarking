@@ -38,8 +38,8 @@ if __name__ == "__main__":
     # TODO: For now, we're just using default data/calibration satellites
     satIDs = np.array([1328, 5398, 7646, 8820, 16908, 19751, 20026, 22195, 22314, 22824, 23613, 24876, 25544, 26360, 27566, 27944, 32711, 36508, 39070, 39086, 39504, 40730, 41240, 41335, 42915, 43476, 43477, 43873, 46826, 48859])
     
-    timeframe = 7
-    timeunit = 'days'
+    timeframe = 2
+    timeunit = 'hours'
     end_timestamp = 'now'
     
     '''
@@ -82,7 +82,7 @@ if __name__ == "__main__":
     
     # Authenticate
     # This is Gabriel's login, future pull from operator
-    UDL_token = "Z2FicmllbC5sdW5kaW46MjAyNVImY2sjdE1AbjA2MDI="
+    UDL_token = "QmlueWFtaW4uc3Rpdmk6Q2k1MXVuYXI1YXRlMTFpdGU="
     ESA_token = "ImUyZWM1M2ViLTRlM2UtNGYwYy05YjBkLTVkZGU2YTAxNzdjYyI.-lBJphYv0O3j0LTEJgU7pcycifQ" 
     
 
@@ -118,9 +118,10 @@ if __name__ == "__main__":
     #output_json = apiI.saveDataset(obsTruthData, dataset, svTruthData, elsetTruthData, './data/output_dataset.json')
     t.mark('Save JSON')
     
-    '''
-    output_json = apiI.saveDataset(obsTruthData, dataset, obsTruthData[['id','satNo','ra','declination']],obsTruthData[['id','ra','declination']], svTruthData, elsetTruthData, './data/Patrick_answer_key.json')
     
+    output_json = apiI.saveDataset(obsTruthData, dataset, obsTruthData[['id','satNo','ra','declination']],obsTruthData[['id','ra','declination']], svTruthData, elsetTruthData, './data/output_dataset.json')
+    
+    '''
     with open('./data/Patrick_obs_output_dataset.json', 'w') as f:
         json.dump(output_json['dataset_obs'], f)
     '''
@@ -131,7 +132,7 @@ if __name__ == "__main__":
     t.report()
     
     #svTruthData['cov_matrix'] = svTruthData['cov_matrix'].apply(lambda arr: json.dumps(arr.tolist()))
-    #obsTruthData.to_csv("./data/ref_obs.csv", index=False)
+    obsTruthData.to_csv("./data/ref_obs.csv", index=False)
     #svTruthData.to_csv("./data/ref_orbits.csv", index=False)
     #dataset.to_csv("./data/dataset.csv", index=False)
     

@@ -785,7 +785,7 @@ def saveDataset(ref_obs,obs_data,ref_track,track_data,ref_sv,ref_elset,output_pa
         ref_track_list[k] = g.to_dict(orient='records')
     
     # Set up and serialize orbital data
-    cols_sv = ['satNo', 'xpos', 'ypos', 'zpos', 'xvel', 'yvel', 'zvel', 'epoch','cov_matrix']
+    cols_sv = ['satNo', 'xpos', 'ypos', 'zpos', 'xvel', 'yvel', 'zvel', 'epoch','cov_matrix', 'mass', 'crossSection', 'dragCoeff', 'solarRadPressCoeff']
     cols_elset = ['satNo', 'line1','line2']
 
     orbit_data = pd.merge(
@@ -862,7 +862,7 @@ def loadDataset(input_path):
     ref_track = pd.DataFrame(all_ref_tracks)
 
     # Reconstruct ref_sv
-    ref_sv = reference[['satNo', 'xpos', 'ypos', 'zpos', 'xvel', 'yvel', 'zvel', 'epoch', 'cov_matrix']].copy()
+    ref_sv = reference[['satNo', 'xpos', 'ypos', 'zpos', 'xvel', 'yvel', 'zvel', 'epoch', 'cov_matrix', 'mass', 'crossSection', 'dragCoeff', 'solarRadPressCoeff']].copy()
     ref_sv['epoch'] = pd.to_datetime(ref_sv['epoch'])
     ref_sv['cov_matrix'] = ref_sv['cov_matrix'].apply(lambda x: np.array(json.loads(x)))
 

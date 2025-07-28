@@ -23,6 +23,7 @@ from libraries.binaryMetrics import binaryMetrics
 from libraries.residualMetrics import residualMetrics
 from libraries.evaluationReport import evaluationReport
 from libraries.generatePDF import generatePDF
+import libraries.config as config
 #import libraries.reportGenerator
 
 

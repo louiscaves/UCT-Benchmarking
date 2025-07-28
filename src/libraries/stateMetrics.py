@@ -11,7 +11,7 @@ from scipy.stats import chi2
 from concurrent.futures import ProcessPoolExecutor
 from libraries.apiIntegration import TLEToSV
 
-import config
+import libraries.config as config
 
 # --- Helper Functions ---
 def _propagate_single(args):

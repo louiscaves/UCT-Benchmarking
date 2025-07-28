@@ -381,6 +381,7 @@ def windowMain(codes, UDL_token):
 
         #-------------------------------#
         print(f"Best Bin: {bin_best["epochNormalized"]}")
+        print(f"Best Bin Score: {score}")
         #-------------------------------#
 
         # Convert score to threshold

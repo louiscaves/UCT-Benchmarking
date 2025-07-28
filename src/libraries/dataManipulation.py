@@ -394,17 +394,21 @@ def _lowerOrbitCoverage(ref_obs, dataset, sat_params, objp, coveragep, rng, chos
     successfully_pruned = set()
     dropped_ids = []
     
-    # Work with a mutable list of remaining high coverage satellites
-    remaining_candidates = list(high_coverage_sats)
+    # Sort high-coverage sats by how close they are to the threshold (ascending)
+    remaining_candidates = (
+        coverage_series[high_coverage_sats]
+        .sort_values()  # lowest coverage first
+        .index
+        .tolist()
+    )
     
     while len(successfully_pruned) < required_low_coverage_sats - len(low_coverage_sats):
         if not remaining_candidates:
             print("Warning: Could not meet desired coverage reduction. Returning original inputs.")
             return ref_obs, dataset, 1
     
-        # Randomly select a satellite that hasn’t been tried yet
-        sat = rng.choice(remaining_candidates)
-        remaining_candidates.remove(sat)
+        # Select the lowest coverage satellite that hasn’t been tried yet
+        sat = remaining_candidates.pop(0)
     
         sat_df = grouped_obs[sat]
         if points[sat] is None or len(points[sat]) < 3:
@@ -588,7 +592,12 @@ def _increaseTrackDistance(ref_obs, dataset, sat_params, objp, trackp, rng, chos
     
     # Process satellites dynamically until the desired number is met
     grouped_obs = {sat: df for sat, df in ref_obs.groupby('satNo', observed=True)}
-    remaining_candidates = list(insufficient_sats)
+    remaining_candidates = (
+        gap_df.loc[insufficient_sats]
+        .assign(delta=lambda df: (df['target_gap'] - df['max_gap']).dt.total_seconds())
+        .sort_values('delta')
+        .index.tolist()
+    )
     successfully_pruned = set()
     
     while len(successfully_pruned) < num_to_prune:
@@ -596,9 +605,8 @@ def _increaseTrackDistance(ref_obs, dataset, sat_params, objp, trackp, rng, chos
             print("Warning: Could not achieve desired number of satellites with widened gaps. Returning original inputs.")
             return ref_obs, dataset, 1
 
-        # Pick a random satellite to try pruning
-        sat = rng.choice(remaining_candidates)
-        remaining_candidates.remove(sat)
+        # Pick the satellite with highest existing gap to try pruning
+        sat = remaining_candidates.pop(0)
         sat_df = grouped_obs[sat]
     
         # Get the target gap

@@ -9,6 +9,8 @@ from datetime import datetime, timedelta
 This script/function generates a PDF report for UCTP benchmark results.
 It includes orbit association results, binary observation metrics,  
 state results, and residual analysis for reference and candidate orbits.
+
+Written by Binyamin Stivi.
 '''
 
 

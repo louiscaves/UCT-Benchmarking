@@ -303,7 +303,7 @@ def basicScoring(datasetCode, allObs, satData):
     }
 
     true_flag = next((k for k, v in flags.items() if v), 'T1')
-    print(true_flag)
+
     thresholds = ['T5', 'T4', 'T3', 'T2', 'T1']
     true_flag = thresholds.index(true_flag)
 

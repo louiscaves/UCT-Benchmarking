@@ -163,7 +163,7 @@ def thresholdCheck(batch_temp, thresh_des, code):
     '''
         
     # Call the scoring function to find the threshold for the data
-    thresh_curr, _ = basicScoring(code, batch_temp, satData = pd.read_csv("data/satelliteData_Full.csv"))
+    thresh_curr, _, _ = basicScoring(code, batch_temp, satData = pd.read_csv("data/satelliteData_Full.csv"))
 
     # Return boolean based on threshold
     if thresh_curr >= thresh_des:
@@ -209,7 +209,8 @@ def slide(bin, window_size, code):
         sub_bin = bin[(bin["epochNormalized"] >= t0) & (bin["epochNormalized"] <= tf)]
         
         #-------------------------------#
-        print(f"Windowed Bin: {sub_bin["epochNormalized"]}")
+        print(f"Windowed Bin from: {sub_bin["epochNormalized"].min()}")
+        print(f"Windowed Bin to: {sub_bin["epochNormalized"].max()}")
         #-------------------------------#
 
         # Score the sub-bin
@@ -329,6 +330,11 @@ def bisect(window_size, batch, thresh_des, code):
                 bin_best = bin_temp
                 orbElems_best = orbElems_temp
                 metadata_best = metadata_temp
+
+        else:
+            #-------------------------------#
+            print("Sub-batch is not valid!")
+            #-------------------------------#
     
     # Call the intitial recursive bisect
     recurse(batch)
@@ -436,13 +442,14 @@ def windowMain(codes, UDL_token):
 
         # Convert the code strings to int
         window_size = int(code.TimeWindow)
-        window_size = 0.2
+        window_size = 0.05
 
         # Define final epoch to start
         end_epoch = dt.datetime.now()
 
         # Define the initial batch size
-        initial_batch_size = con.batchSizeMultiplier*window_size
+        #initial_batch_size = con.batchSizeMultiplier*window_size
+        initial_batch_size = 5*window_size
 
         # Define initial starting time based on the initial batch size
         start_epoch = end_epoch - dt.timedelta(days = initial_batch_size)

@@ -11,14 +11,14 @@ from libraries.propagator import orbit2OE, datetime2AbsDate
 
 import libraries.config as config
 
-def basicScoring(dataset_partnumber, allObs, satData):
+def basicScoring(datasetCode, allObs, satData):
     """
     Score satellite observations based on orbital coverage, observation count, and observation timing.
 
     Parameters:
     - allObs (pd.DataFrame): Observation records with satellite numbers and timestamps.
     - satData (pd.DataFrame): Satellite metadata including TLE lines and HAMR classification.
-    - dataset_partnumber (str): Encoded string defining target dataset characteristics.
+    - datasetCode (str): Encoded string defining target dataset characteristics.
 
     Returns:
     - true_flag (str): The tier flag (T1, T2, T3, T4) indicating needed actions for dataset generation.
@@ -162,7 +162,7 @@ def basicScoring(dataset_partnumber, allObs, satData):
     numhighObs = len(highObsSats)
 
     # === Decode dataset part number ===
-    partNumber = dataset_partnumber
+    partNumber = datasetCode
     targetObjects = partNumber.ObjType
     targetObjPerc = int(partNumber.ObjDist)
     orbitRegime = partNumber.Regime

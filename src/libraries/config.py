@@ -1,5 +1,9 @@
 ## Congiuration file to define variables used elsewhere in the product
 
+# Calibration Satellites
+satIDs = [1328, 5398, 7646, 8820, 16908, 19751, 20026, 22195, 22314, 22824, 23613, 24876, 25544, 26360, 27566, 27944, 32711, 36508, 39070, 39086, 39504, 40730, 41240, 41335, 42915, 43476, 43477, 43873, 46826, 48859]
+
+
 ## --- Dataset Codes: Define thresholds --- ##
 # Define size of orbital regime by semimajor axis in km
 semiMajorAxis_LEO = 8378 # LEO is less than this (correponds to mean altitude <2000km)

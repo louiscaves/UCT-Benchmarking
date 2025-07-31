@@ -1,24 +1,34 @@
+# -*- coding: utf-8 -*-
+"""
+Created on Wed Jul 2 2025
+
+@author: Louis Caves & Binyamin Stivi
+"""
+
 # Import varaibles from config file
 import libraries.config as config
 
 def  monteCarloPropagator(stateVector,covariance,initialEpoch,finalEpoch,N=0,satelliteParameters = [1000,13.873,0,0]):
-# Function to propagate state vector and covariance using Monte Carlo Simulation with a specified number of sample points
-## Inputs:
-# stateVector: 6x1 numpy array [x,y,z,vx,vy,vz] in J2000 ECI Frame
-# covariance: 6x6 numby array, value is arbitrary if N=0
-# initialEpoch: datetime object giving epoch of state vector and covariance
-# finalEpoch: datetime object giving epoch to propagate state vector to
-# N: number of sample points for Monte Carlo simulation (default=0), no covariance output for N=0
-# satelliteParameters: list of [satellite mass,crossSectionalArea]
-# 
-## Outputs
-# finalStateVector: 6x1 numpy array, state vector at final epoch
-# finalCovariance (if N>1): 6x6 numpy array, covariance of sample points at finalEpoch
-# 
-## Dependencies
-# numpy
-# datetime
-# orekit - function will initialize orekit VM and load current parameters
+    '''
+    Function to propagate state vector and covariance using Monte Carlo Simulation with a specified number of sample points
+    Inputs:
+    stateVector: 6x1 numpy array [x,y,z,vx,vy,vz] in J2000 ECI Frame
+    covariance: 6x6 numby array, value is arbitrary if N=0
+    initialEpoch: datetime object giving epoch of state vector and covariance
+    finalEpoch: datetime object giving epoch to propagate state vector to
+    N: number of sample points for Monte Carlo simulation (default=0), no covariance output for N=0
+    satelliteParameters: list of [satellite mass,crossSectionalArea]
+
+    Outputs
+    finalStateVector: 6x1 numpy array, state vector at final epoch
+    finalCovariance (if N>1): 6x6 numpy array, covariance of sample points at finalEpoch
+
+    Dependencies
+    numpy
+    datetime
+    orekit - function will initialize orekit VM and load current parameters
+    '''
+
     import numpy as np
     from datetime import datetime
 
@@ -182,20 +192,22 @@ def  monteCarloPropagator(stateVector,covariance,initialEpoch,finalEpoch,N=0,sat
     
 
 def  ephemerisPropagator(stateVector,initialEpoch,finalEpoch,satelliteParameters = [1000,13.873,0,0]):
-# Function to propagate state vector to multiple epochs using Orekit Ephemeris Propagator
-## Inputs:
-# stateVector: 6x1 numpy array [x,y,z,vx,vy,vz] in J2000 ECI Frame
-# initialEpoch: datetime object giving epoch of state vector and covariance
-# finalEpoch: list of datetime object giving epoch to propagate state vector to
-# satelliteParameters: list of [satellite mass,crossSectionalArea,dragCoefficient,solarCoefficient]
-# 
-## Outputs
-# StateList: list of state vectors at each epoch in finalEpoch, each state vector is a 6x1 numpy array
-#
-## Dependencies
-# numpy
-# datetime
-# orekit - function will initialize orekit VM and load current parameters        
+    '''
+    Function to propagate state vector to multiple epochs using Orekit Ephemeris Propagator
+    Inputs:
+    stateVector: 6x1 numpy array [x,y,z,vx,vy,vz] in J2000 ECI Frame
+    initialEpoch: datetime object giving epoch of state vector and covariance
+    finalEpoch: list of datetime object giving epoch to propagate state vector to
+    satelliteParameters: list of [satellite mass,crossSectionalArea,dragCoefficient,solarCoefficient]
+
+    Outputs
+    StateList: list of state vectors at each epoch in finalEpoch, each state vector is a 6x1 numpy array
+
+    Dependencies
+    numpy
+    datetime
+    orekit - function will initialize orekit VM and load current parameters 
+    '''       
     import numpy as np
     from datetime import datetime
 

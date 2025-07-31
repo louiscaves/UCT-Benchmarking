@@ -132,7 +132,7 @@ if __name__ == "__main__":
     t.report()
     
     #svTruthData['cov_matrix'] = svTruthData['cov_matrix'].apply(lambda arr: json.dumps(arr.tolist()))
-    obsTruthData.to_csv("./data/ref_obs.csv", index=False)
+    #obsTruthData.to_csv("./data/ref_obs.csv", index=False)
     #svTruthData.to_csv("./data/ref_orbits.csv", index=False)
     #dataset.to_csv("./data/dataset.csv", index=False)
     

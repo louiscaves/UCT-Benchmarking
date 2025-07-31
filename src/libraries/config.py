@@ -1,4 +1,15 @@
+# -*- coding: utf-8 -*-
+"""
+Created on Fri Jul 25 2025
+
+@author: Louis Caves
+"""
+
 ## Congiuration file to define variables used elsewhere in the product
+
+# Calibration Satellites
+satIDs = [1328, 5398, 7646, 8820, 16908, 19751, 20026, 22195, 22314, 22824, 23613, 24876, 25544, 26360, 27566, 27944, 32711, 36508, 39070, 39086, 39504, 40730, 41240, 41335, 42915, 43476, 43477, 43873, 46826, 48859]
+
 
 ## --- Dataset Codes: Define thresholds --- ##
 # Define size of orbital regime by semimajor axis in km
@@ -44,6 +55,8 @@ lowObjectCount = 10
 # (set arbitrarily) #
 batchSizeMultiplier = 10
 batchSizeDecayRate = 0.01
+slide_resolution = 0
+thresholds = [4, 3, 3, 2, 2, 2, 1, 1, 1, 1]
 
 ## --- Propagator Model --- ##
 #  Define default parameters for solar radiation pressure and atmospheric drag

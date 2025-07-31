@@ -1,3 +1,10 @@
+# -*- coding: utf-8 -*-
+"""
+Created on Thu Jun 19 13:40:12 2025
+
+@author: Miles Puchner
+"""
+
 import numpy as np
 import pandas as pd
 from concurrent.futures import ProcessPoolExecutor

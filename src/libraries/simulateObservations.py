@@ -1,3 +1,10 @@
+# -*- coding: utf-8 -*-
+"""
+Created on Mon Jun 30 2025
+
+@author: Louis Caves
+"""
+
 import config
 
 # Define Functions for simulating observations from TLE or state vector

@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 """
 Created on Mon July 2 2025
 

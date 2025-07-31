@@ -1,3 +1,10 @@
+# -*- coding: utf-8 -*-
+"""
+Created on Mon Jun 23 13:12:25 2025
+
+@author: Binyamin Stivi
+"""
+
 from fpdf import FPDF
 import json
 import os 

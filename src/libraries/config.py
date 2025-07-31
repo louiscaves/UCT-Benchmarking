@@ -55,6 +55,8 @@ lowObjectCount = 10
 # (set arbitrarily) #
 batchSizeMultiplier = 10
 batchSizeDecayRate = 0.01
+slide_resolution = 0
+thresholds = [4, 3, 3, 2, 2, 2, 1, 1, 1, 1]
 
 ## --- Propagator Model --- ##
 #  Define default parameters for solar radiation pressure and atmospheric drag

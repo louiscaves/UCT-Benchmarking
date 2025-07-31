@@ -313,6 +313,8 @@ def basicScoring(datasetCode, allObs, satData):
 
     thresholds = ['T5', 'T4', 'T3', 'T2', 'T1']
     true_flag = thresholds.index(true_flag)
+    if true_flag == 3:
+        true_flag = 4
 
     # Build a dictionary of what needs manipulation
     flagCoverage = 'T1' if T1 else ('T2' if T2covg else 'T3')

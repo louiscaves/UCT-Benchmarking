@@ -1,4 +1,5 @@
-# -*- coding: utf-8 -*-
+
+
 import math
 import numpy as np
 import pandas as pd
@@ -23,7 +24,7 @@ of data with a sufficient score. General code flow:
         corresponding metadata
 
 Created: 21 July 2025
-
+        
 @author: Miles Puchner
 
 Updated: 31 July 2025
@@ -564,6 +565,9 @@ def windowMain(codes, UDL_token):
         thresholds = ['T5', 'T4', 'T3', 'T2', 'T1']
         if score == -1: score = 0
         threshold = thresholds[score]
+
+        # Remove the normalized epoch column
+        bin_best.drop(columns=['epochNormalized'], inplace=True)
 
         # Append the list with current codes best bin
         bins.append((code, threshold, bin_best, orbElems, metadata))

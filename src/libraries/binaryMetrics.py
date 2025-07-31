@@ -3,6 +3,9 @@
 Created on Thu Jun 12 2025
 
 @author: Lucan Kieser & Cameron Smith
+
+updated on 2025-07-31
+by Binyamin Stivi
 """
 
 import pandas as pd
@@ -11,10 +14,14 @@ from sklearn.metrics import (
     accuracy_score,
     cohen_kappa_score,
     matthews_corrcoef,
-    balanced_accuracy_score
+    balanced_accuracy_score,
+    f1_score,
+    classification_report,
+    recall_score
 )
 import ast
 urllib3.disable_warnings()
+
 
 def binaryMetrics(ref_obs, associated_orbits):
     """
@@ -46,6 +53,9 @@ def binaryMetrics(ref_obs, associated_orbits):
             - BalancedAccuracy
             - CohenKappa
             - MatthewsCorrCoef
+            - F1Score
+            - Sensitivity
+            - Specificity
     """
     # Extract reference IDs and satellite numbers
     refPruned = ref_obs[['id', 'satNo']].copy()
@@ -92,7 +102,11 @@ def binaryMetrics(ref_obs, associated_orbits):
         'Accuracy': [accuracy_score(y_true, y_pred)],
         'BalancedAccuracy': [balanced_accuracy_score(y_true, y_pred)],
         'CohenKappa': [cohen_kappa_score(y_true, y_pred)],
-        'MatthewsCorrCoef': [matthews_corrcoef(y_true, y_pred)]
+        'MatthewsCorrCoef': [matthews_corrcoef(y_true, y_pred)],
+        'F1Score': [f1_score(y_true, y_pred, zero_division=0)],
+        'Sensitivity': [recall_score(y_true, y_pred, zero_division=0)],
+        'Specifcity': [recall_score(y_true, y_pred, pos_label=0)]
+
     }
 
     return pd.DataFrame(metrics_dict)

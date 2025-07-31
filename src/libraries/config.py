@@ -1,3 +1,10 @@
+# -*- coding: utf-8 -*-
+"""
+Created on Fri Jul 25 2025
+
+@author: Louis Caves
+"""
+
 ## Congiuration file to define variables used elsewhere in the product
 
 # Calibration Satellites

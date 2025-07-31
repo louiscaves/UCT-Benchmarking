@@ -1,3 +1,10 @@
+# -*- coding: utf-8 -*-
+"""
+Created on Thu Jul 30 2025
+
+@author: Cameron Smith
+"""
+
 #imports
 import pandas as pd
 import numpy as np
@@ -291,132 +298,93 @@ def createDatasetCodeGUI():
     return app.parameter_df
 
 def codeGenerator(parameters):
-    '''create list of combination of user selected dataset parameters'''
-    #parse target object parameters
+    '''
+    Generate a list of dataset codes representing all combinations of selected parameters.
+
+    Input:
+        parameters (DataFrame): A 10-row DataFrame where each row corresponds to a parameter category.
+            - Each 'Value' field should be a dictionary or list representing selected values.
+            - Boolean dictionaries indicate selected options (True/False for each key).
+            - Lists are treated as directly selected values (e.g., ['1', '2']).
+
+    Output:
+        List[DatasetCode]: A list of DatasetCode objects, each created by concatenating
+        one value from each selected parameter category.
+    '''
+    # --- Target Object Types ---
     target_mask = []
-    targ_ob_dict =  (parameters.at[0,'Value'])
-
+    targ_ob_dict = parameters.at[0, 'Value']  # Dictionary of object type flags (e.g., {'H': True, 'C': False, ...})
     for key in targ_ob_dict:
-        if bool(targ_ob_dict[key]):
-            target_mask.append(True)
-        else:
-            target_mask.append(False)
-
-    target_objects = ["H","C","A","U","N"]
-    targ_ob_comb = np.array(target_objects)[target_mask]
+        target_mask.append(bool(targ_ob_dict[key]))  # Build a boolean mask
+    target_objects = ["H", "C", "A", "U", "N"]
+    targ_ob_comb = np.array(target_objects)[target_mask]  # Select object types that are True
     print(targ_ob_comb)
 
-    #parse object distribution parameters
-    obj_dist_comb = [str(x) for x in  (parameters.at[1, 'Value'])]
+    # --- Object Distributions ---
+    obj_dist_comb = [str(x) for x in parameters.at[1, 'Value']]  # List of object distribution codes
     print(obj_dist_comb)
 
-    #parse regime parameters
-    regime_dict =  (parameters.at[2,'Value'])
-    regime_mask = []
-
-    for key in regime_dict:
-        if bool(regime_dict[key]):
-            regime_mask.append(True)
-        else:
-            regime_mask.append(False)
-
-    regimes = ['LEO','MEO','GEO','HEO','ALL','LMO','LGO','LHO','MGO','MHO','GHO','LMG','LMH','LGH','MGH']
+    # --- Orbital Regimes ---
+    regime_dict = parameters.at[2, 'Value']
+    regime_mask = [bool(regime_dict[key]) for key in regime_dict]
+    regimes = ['LEO', 'MEO', 'GEO', 'HEO', 'ALL', 'LMO', 'LGO', 'LHO', 'MGO', 'MHO', 'GHO', 'LMG', 'LMH', 'LGH', 'MGH']
     regime_comb = np.array(regimes)[regime_mask]
     print(regime_comb)
 
-    #parse event parameters
-    event_dict =  (parameters.at[3,'Value'])
-    event_mask = []
-
-    for key in event_dict:
-        if bool(event_dict[key]):
-            event_mask.append(True)
-        else:
-            event_mask.append(False)
-
-    events= ['MB','BU','LL','NE']
+    # --- Event Types ---
+    event_dict = parameters.at[3, 'Value']
+    event_mask = [bool(event_dict[key]) for key in event_dict]
+    events = ['MB', 'BU', 'LL', 'NE']
     event_comb = np.array(events)[event_mask]
     print(event_comb)
 
-    #parse sensor type parameters
-    sensor_dict =  (parameters.at[4,'Value'])
-    sensor_mask = []
-
-    for key in sensor_dict:
-        if bool(sensor_dict[key]):
-            sensor_mask.append(True)
-        else:
-            sensor_mask.append(False)
-
-    sensor_types = ['OP','RA','RF','FU','OR','RO','RR']
+    # --- Sensor Types ---
+    sensor_dict = parameters.at[4, 'Value']
+    sensor_mask = [bool(sensor_dict[key]) for key in sensor_dict]
+    sensor_types = ['OP', 'RA', 'RF', 'FU', 'OR', 'RO', 'RR']
     sensor_comb = np.array(sensor_types)[sensor_mask]
     print(sensor_comb)
 
-    #parse percent orbit tracked parameters
-    percent_dict =  (parameters.at[5,'Value'])
-    percent_mask = []
-
-    for key in percent_dict:
-        if bool(percent_dict[key]):
-            percent_mask.append(True)
-        else:
-            percent_mask.append(False)
-
-    percents = ['A','S','L']
+    # --- Percent of Orbit Tracked ---
+    percent_dict = parameters.at[5, 'Value']
+    percent_mask = [bool(percent_dict[key]) for key in percent_dict]
+    percents = ['A', 'S', 'L']  # All, Some, Low
     percent_comb = np.array(percents)[percent_mask]
     print(percent_comb)
 
-    #parse period between tracks parameters
-    period_dict =  (parameters.at[6,'Value'])
-    period_mask = []   
-
-    for key in period_dict:
-        if bool(period_dict[key]):
-            period_mask.append(True)
-        else:
-            period_mask.append(False)
-
-    periods = ['A','S','L']
+    # --- Track Gap Periods ---
+    period_dict = parameters.at[6, 'Value']
+    period_mask = [bool(period_dict[key]) for key in period_dict]
+    periods = ['A', 'S', 'L']
     period_comb = np.array(periods)[period_mask]
     print(period_comb)
 
-    #parse observation count parameters
-    obs_count_dict =  (parameters.at[7,'Value'])
-    obs_count_mask = []
-
-    for key in obs_count_dict:
-        if bool(obs_count_dict[key]):
-            obs_count_mask.append(True)
-        else:
-            obs_count_mask.append(False)
-
-    obs_counts = ['A','S','L']
+    # --- Observation Counts ---
+    obs_count_dict = parameters.at[7, 'Value']
+    obs_count_mask = [bool(obs_count_dict[key]) for key in obs_count_dict]
+    obs_counts = ['A', 'S', 'L']
     obs_count_comb = np.array(obs_counts)[obs_count_mask]
     print(obs_count_comb)
 
-    #parse total object count parameters
-    total_obj_count_dict =  (parameters.at[8,'Value'])
-    total_obj_count_mask = []
-
-    for key in total_obj_count_dict:
-        if bool(total_obj_count_dict[key]):
-            total_obj_count_mask.append(True)
-        else:
-            total_obj_count_mask.append(False)
-
-    total_obj_counts = ['H','S','L']
+    # --- Total Object Counts ---
+    total_obj_count_dict = parameters.at[8, 'Value']
+    total_obj_count_mask = [bool(total_obj_count_dict[key]) for key in total_obj_count_dict]
+    total_obj_counts = ['H', 'S', 'L']
     total_obj_count_comb = np.array(total_obj_counts)[total_obj_count_mask]
     print(total_obj_count_comb)
 
-    #parse time window parameters
-    time_comb = [str(x) for x in  (parameters.at[9, 'Value'])]
+    # --- Time Windows ---
+    time_comb = [str(x) for x in parameters.at[9, 'Value']]  # List of time window strings
     print(time_comb)
 
+    # --- Combine All Selected Parameters ---
     dataset_codes = []
-    for combo in product(targ_ob_comb,obj_dist_comb,regime_comb,event_comb,sensor_comb,percent_comb,period_comb,obs_count_comb,total_obj_count_comb,time_comb):
-        code = ''.join(str(part) for part in combo)
-        dataset_codes.append(DatasetCode(code))
-    return(dataset_codes)
+    for combo in product(targ_ob_comb, obj_dist_comb, regime_comb, event_comb, sensor_comb,
+                         percent_comb, period_comb, obs_count_comb, total_obj_count_comb, time_comb):
+        code = ''.join(str(part) for part in combo)  # Concatenate parts into a single code string
+        dataset_codes.append(DatasetCode(code))  # Wrap in DatasetCode object
+
+    return dataset_codes  # Return the full list of generated dataset codes
 
 def setRecycler(desired_sets, existing_sets):
         

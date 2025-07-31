@@ -1,3 +1,10 @@
+# -*- coding: utf-8 -*-
+"""
+Created on Wed Jul 2 2025
+
+@author: Louis Caves & Binyamin Stivi
+"""
+
 # Import varaibles from config file
 import libraries.config as config
 

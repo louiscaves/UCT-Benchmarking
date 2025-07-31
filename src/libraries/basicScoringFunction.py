@@ -1,3 +1,10 @@
+# -*- coding: utf-8 -*-
+'''
+Created on Wed Jul 23 2025
+
+@author: Louis Caves
+'''
+
 '''import os
 from pathlib import Path
 

@@ -1,5 +1,8 @@
+# -*- coding: utf-8 -*-
 '''
-@author: Binyamin J. Stivi, June 2025
+Created on Tue 10 June 2025
+
+@author: Binyamin J. Stivi
 '''
 
 

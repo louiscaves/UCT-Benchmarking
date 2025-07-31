@@ -1,3 +1,10 @@
+# -*- coding: utf-8 -*-# -*- coding: utf-8 -*-
+"""
+Created on Tue Jun 10 2025
+
+@author: Gabriel Lundin
+"""
+
 import numpy as np
 import pandas as pd
 import ast

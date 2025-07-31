@@ -1,4 +1,11 @@
+# -*- coding: utf-8 -*-
+"""
+Created on Fri Jun 6 2025
 
+@author: Miles Puchner
+
+Updated 28 Aug 2025 
+"""
 
 import math
 import numpy as np

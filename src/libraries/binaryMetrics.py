@@ -1,3 +1,10 @@
+# -*- coding: utf-8 -*-
+"""
+Created on Thu Jun 12 2025
+
+@author: Lucan Kieser & Cameron Smith
+"""
+
 import pandas as pd
 import urllib3
 from sklearn.metrics import (

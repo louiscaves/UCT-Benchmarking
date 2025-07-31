@@ -1,14 +1,4 @@
-
-
-import math
-import numpy as np
-import pandas as pd
-import libraries.apiIntegration as UDL
-import itertools as it
-import datetime as dt
-from libraries.basicScoringFunction import basicScoring
-import libraries.config as con
-
+# -*- coding: utf-8 -*-
 '''
 windowCheck.py is the master window evaluation file that pulls UDL data in batches,
 logically bisects and scores sub-batches of data to meet a certain threshold, and
@@ -31,6 +21,14 @@ Updated: 31 July 2025
 '''
 
 
+import math
+import numpy as np
+import pandas as pd
+import libraries.apiIntegration as UDL
+import itertools as it
+import datetime as dt
+from libraries.basicScoringFunction import basicScoring
+import libraries.config as con
 
 
 

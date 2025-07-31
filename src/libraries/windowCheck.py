@@ -542,7 +542,6 @@ def windowMain(codes, UDL_token):
 
         # Convert the code strings to int
         window_size = int(code.TimeWindow)
-        window_size = 0.2
 
         # Define final epoch to start
         end_epoch = dt.datetime.now()

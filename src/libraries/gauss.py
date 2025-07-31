@@ -5,7 +5,22 @@ import base64
 from concurrent.futures import ProcessPoolExecutor
 import multiprocessing
 
+'''
+gauss.py is the main driver file for TLE generation for UCTP input. To do this, the 
+file calls the gaussSorter() function to find a list of states for each of the sets
+of angular data passed to it in list form. The general flow is as follows:
+--> Loop through each set of data
+--> Generate triplets of observations
+--> Call Gauss for each of the triplets and determine the state
+--> Cull any outliers based on the semimajor axes
+--> Return the set of culled states for TLE generation after batch filter refinement
 
+Created: 16 July 2025
+
+@author: Miles Puchner
+
+Updated: 31 July 2025
+'''
 
 
 def generateTriplets(obs):

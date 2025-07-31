@@ -1,13 +1,4 @@
 # -*- coding: utf-8 -*-
-import math
-import numpy as np
-import pandas as pd
-import libraries.apiIntegration as UDL
-import itertools as it
-import datetime as dt
-from libraries.basicScoringFunction import basicScoring
-import libraries.config as con
-
 '''
 windowCheck.py is the master window evaluation file that pulls UDL data in batches,
 logically bisects and scores sub-batches of data to meet a certain threshold, and
@@ -23,13 +14,21 @@ of data with a sufficient score. General code flow:
         corresponding metadata
 
 Created: 21 July 2025
-
+        
 @author: Miles Puchner
 
 Updated: 31 July 2025
 '''
 
 
+import math
+import numpy as np
+import pandas as pd
+import libraries.apiIntegration as UDL
+import itertools as it
+import datetime as dt
+from libraries.basicScoringFunction import basicScoring
+import libraries.config as con
 
 
 
@@ -564,6 +563,9 @@ def windowMain(codes, UDL_token):
         thresholds = ['T5', 'T4', 'T3', 'T2', 'T1']
         if score == -1: score = 0
         threshold = thresholds[score]
+
+        # Remove the normalized epoch column
+        bin_best.drop(columns=['epochNormalized'], inplace=True)
 
         # Append the list with current codes best bin
         bins.append((code, threshold, bin_best, orbElems, metadata))

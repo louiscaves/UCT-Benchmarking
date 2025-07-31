@@ -130,13 +130,12 @@ def binTracks(ref_obs, ref_sv, cutoff=90):
 
     return tracks, metrics
 
-def _downsampleAbsolute(ref_obs, dataset, sat_params, objp, obs_max, rand, rng, chosen_sats=None, bins=10):
+def _downsampleAbsolute(ref_obs, sat_params, objp, obs_max, rand, rng, chosen_sats=None, bins=10):
     '''
     Downsamples data to a maximum obs count.
 
     Args:
         ref_obs (Pandas DataFrame): Dataframe of reference observations.
-        dataset (Pandas DataFrame): Associated dataframe of decorrelated observations.
         sat_params (Dict): Associated super-dict of orbital elements in the following form:
             sat_params = {
                 satNo: {
@@ -289,13 +288,10 @@ def _downsampleAbsolute(ref_obs, dataset, sat_params, objp, obs_max, rand, rng, 
 
     ref_obs = pd.concat(keep_obs + [skipped_obs]).reset_index(drop=True)
 
-    # Remove same obs from dataset
-    dataset = dataset.loc[~dataset['id'].map(set(removed_ids).__contains__)]
-
     # Remove sample column
     ref_obs = ref_obs.drop('time_bin', axis=1)
 
-    return ref_obs, dataset
+    return ref_obs
 
 def _triangle_area(p1, p2, p3) -> float:
     return 0.5 * abs(
@@ -311,13 +307,12 @@ def _full_polygon_area(points) -> float:
         for i in range(len(points))
     ))
 
-def _lowerOrbitCoverage(ref_obs, dataset, sat_params, objp, coveragep, rng, chosen_sats = None):
+def _lowerOrbitCoverage(ref_obs, sat_params, objp, coveragep, rng, chosen_sats = None):
     '''
     Reduces orbital coverage to a set percentage.
 
     Args:
         ref_obs (Pandas DataFrame): Dataframe of reference observations.
-        dataset (Pandas DataFrame): Associated dataframe of decorrelated observations.
         sat_params (Dict): Associated super-dict of orbital elements in the following form:
             sat_params = {
                 satNo: {
@@ -384,7 +379,7 @@ def _lowerOrbitCoverage(ref_obs, dataset, sat_params, objp, coveragep, rng, chos
     
     # Return without change if already meets requirements
     if len(low_coverage_sats) >= required_low_coverage_sats:
-        return ref_obs, dataset, 0
+        return ref_obs, 0
 
     # --------------------------------------------------------------------
     # Downsample to obtain required coverage
@@ -404,8 +399,8 @@ def _lowerOrbitCoverage(ref_obs, dataset, sat_params, objp, coveragep, rng, chos
     
     while len(successfully_pruned) < required_low_coverage_sats - len(low_coverage_sats):
         if not remaining_candidates:
-            print("Warning: Could not meet desired coverage reduction. Returning original inputs.")
-            return ref_obs, dataset, 1
+            print("Warning: Could not meet desired coverage reduction. Returning original input.")
+            return ref_obs, 1
     
         # Select the lowest coverage satellite that hasn’t been tried yet
         sat = remaining_candidates.pop(0)
@@ -499,19 +494,14 @@ def _lowerOrbitCoverage(ref_obs, dataset, sat_params, objp, coveragep, rng, chos
     mask_ref = ~ref_obs['id'].map(dropped_id_set.__contains__)
     ref_obs = ref_obs.loc[mask_ref].reset_index(drop=True)
     
-    # Similarly, update dataset
-    mask_dataset = ~dataset['id'].map(dropped_id_set.__contains__)
-    dataset = dataset.loc[mask_dataset]
-    
-    return ref_obs, dataset, 0
+    return ref_obs, 0
 
-def _increaseTrackDistance(ref_obs, dataset, sat_params, objp, trackp, rng, chosen_sats=None):
+def _increaseTrackDistance(ref_obs, sat_params, objp, trackp, rng, chosen_sats=None):
     '''
     Inceases gaps between tracks to obtain a minimum gap.
 
     Args:
         ref_obs (Pandas DataFrame): Dataframe of reference observations.
-        dataset (Pandas DataFrame): Associated dataframe of decorrelated observations.
         sat_params (Dict): Associated super-dict of orbital elements in the following form:
             sat_params = {
                 satNo: {
@@ -602,8 +592,8 @@ def _increaseTrackDistance(ref_obs, dataset, sat_params, objp, trackp, rng, chos
     
     while len(successfully_pruned) < num_to_prune:
         if not remaining_candidates:
-            print("Warning: Could not achieve desired number of satellites with widened gaps. Returning original inputs.")
-            return ref_obs, dataset, 1
+            print("Warning: Could not achieve desired number of satellites with widened gaps. Returning original input.")
+            return ref_obs, 1
 
         # Pick the satellite with highest existing gap to try pruning
         sat = remaining_candidates.pop(0)
@@ -669,19 +659,14 @@ def _increaseTrackDistance(ref_obs, dataset, sat_params, objp, trackp, rng, chos
     mask_ref = ~ref_obs['id'].map(dropped_id_set.__contains__)
     ref_obs = ref_obs.loc[mask_ref].reset_index(drop=True)
     
-    # Similarly, update dataset
-    mask_dataset = ~dataset['id'].map(dropped_id_set.__contains__)
-    dataset = dataset.loc[mask_dataset]
-    
-    return ref_obs, dataset, 0
+    return ref_obs, 0
 
-def downsampleData(ref_obs, dataset, sat_params, orbit_coverage, track_length, obs_count, bins=10, rand=None):
+def downsampleData(ref_obs, sat_params, orbit_coverage, track_length, obs_count, bins=10, rand=None):
     '''  
     Does best downsampling of a observation dataset given specified parameters.
     
     Args:
         ref_obs (Pandas DataFrame): Dataframe of reference observations.
-        dataset (Pandas DataFrame): Associated dataframe of decorrelated observations.
         sat_params (Dict): Associated super-dict of orbital elements in the following form:
             sat_params = {
                 satNo: {
@@ -717,7 +702,7 @@ def downsampleData(ref_obs, dataset, sat_params, orbit_coverage, track_length, o
         rand (float): Random seed for reproducability. Defaults to None.
         
     Returns:
-        ref_obs, dataset: Downsampled DataFrames.
+        ref_obs: Downsampled DataFrame.
         p_reached: Tuple of (coverage %, gap %, obs_count %) reached.
     '''
     
@@ -729,11 +714,11 @@ def downsampleData(ref_obs, dataset, sat_params, orbit_coverage, track_length, o
         rng = np.random.default_rng()
         
     # Coverage
-    ref_obs, dataset, _ = _lowerOrbitCoverage(ref_obs, dataset, sat_params, orbit_coverage['p_bounds'][0], orbit_coverage['p_coverage'], rng, orbit_coverage['sats'])
+    ref_obs, _ = _lowerOrbitCoverage(ref_obs, sat_params, orbit_coverage['p_bounds'][0], orbit_coverage['p_coverage'], rng, orbit_coverage['sats'])
     # Gaps
-    ref_obs, dataset, _ = _increaseTrackDistance(ref_obs, dataset, sat_params, track_length['p_bounds'][0], track_length['p_track'], rng, track_length['sats'])
+    ref_obs, _ = _increaseTrackDistance(ref_obs, sat_params, track_length['p_bounds'][0], track_length['p_track'], rng, track_length['sats'])
     # Max count
-    ref_obs, dataset = _downsampleAbsolute(ref_obs, dataset, sat_params, obs_count['p_bounds'][0], obs_count['obs_max'], rand, rng, obs_count['sats'])
+    ref_obs = _downsampleAbsolute(ref_obs, sat_params, obs_count['p_bounds'][0], obs_count['obs_max'], rand, rng, obs_count['sats'])
     
     # --------------------------------------------------------------------
     # Determine final metrics
@@ -797,5 +782,5 @@ def downsampleData(ref_obs, dataset, sat_params, orbit_coverage, track_length, o
         count / total_cnt if total_cnt else 0
     )
     
-    return ref_obs, dataset, p_reached
+    return ref_obs, p_reached
 

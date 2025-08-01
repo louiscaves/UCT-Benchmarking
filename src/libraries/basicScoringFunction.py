@@ -5,11 +5,15 @@ Created on Wed Jul 23 2025
 @author: Louis Caves
 '''
 
-'''import os
+import os
 from pathlib import Path
 
 # Set working directory to the parent of this script's directory (i.e., 'src/')
-os.chdir(Path(__file__).resolve().parent.parent)'''
+os.chdir(Path(__file__).resolve().parent.parent)
+print("Current working directory:", os.getcwd())
+
+import sys
+sys.path.insert(0, str((Path(__file__).resolve().parent.parent)))
 
 # Function to incorporate scoring logic
 
@@ -58,6 +62,8 @@ def basicScoring(datasetCode, allObs, satData):
         coverage, _ = orbitCoverage(satObs, orbElems)
         coverage = float(coverage)
         period = orbElems['Period']
+        if coverage < config.tooLowtoInclude:
+            continue
 
         # Compute max track gap in observation times (normalized by period)
         satObs['obTime'] = pd.to_datetime(satObs['obTime'], format='%Y-%m-%dT%H:%M:%S.%fZ')
@@ -198,6 +204,9 @@ def basicScoring(datasetCode, allObs, satData):
 
     # Initialize scoring flags
     T1 = T2covg = T2Gap = T2Obs = T3covg = T3Gap = T3Obs = T4 = False
+    # Initialize data manipulation Counts
+    dwnGap = simGap = dwnCovg = simCovg = dwnObsLow = dwnObsStd = simObs = None
+
 
     # Flag T4: not enough objects available
     enoughObj = numObj > targetNumObj
@@ -317,25 +326,17 @@ def basicScoring(datasetCode, allObs, satData):
         true_flag = 4
 
     # Build a dictionary of what needs manipulation
-    flagCoverage = 'T1' if T1 else ('T2' if T2covg else 'T3')
-    flagObsCount = 'T1' if T1 else ('T2' if T2Obs else 'T3')
-    flagTrackGap = 'T1' if T1 else ('T2' if T2Gap else 'T3')
-
-    # Function to return value if variable exists and nan if it does not
-    def safe(var):
-        import numpy as np
-        try:
-            return eval(var)
-        except:
-            return np.nan
+    flagCoverage = 'T1' if covgGood else ('T2' if T2covg else 'T3')
+    flagObsCount = 'T1' if countGood else ('T2' if T2Obs else 'T3')
+    flagTrackGap = 'T1' if gapGood else ('T2' if T2Gap else 'T3')
 
     manipulationRequired = {
-        'Obs Count': {'Tier': flagObsCount, 'Number of Downsamples from High obs to std obs': safe('dwnObsStd'),
-                     'Number of downsamples from std to low':  safe('dwnObsLow'), 'Number of obs simf from low to std': safe('simObs'),
+        'Obs Count': {'Tier': flagObsCount, 'Number of Downsamples from High obs to std obs': (dwnObsStd),
+                     'Number of downsamples from std to low':  (dwnObsLow), 'Number of obs simf from low to std': (simObs),
                      'List of satellites with Low Obs count': lowObsSats, 'List of satellites with Standard Obs Count': stdObsSats, 'List of satellites with high obs count': highObsSats},
-        'Orbit Coverage': {'Tier': flagCoverage, 'Number of downsamples required': safe('dwnCovg'), 'Number of simulations required': safe('simCovg'),
+        'Orbit Coverage': {'Tier': flagCoverage, 'Number of downsamples required': (dwnCovg), 'Number of simulations required': (simCovg),
                            'List of satellites with low coverage': lowCovgSats, 'List of satellites with standard coverage': stdCovgSats},
-        'Track Gap': {'Tier': flagTrackGap, 'Number of downsamples required': safe('dwnGap'), 'Number of sims required': safe('simGap'),
+        'Track Gap': {'Tier': flagTrackGap, 'Number of downsamples required': (dwnGap), 'Number of sims required': (simGap),
                       'List of satellites with long track gap': longGapSats, 'List of satellites with standard track gap': stdGapSats}
     }
     return true_flag, orbElems, manipulationRequired
@@ -354,10 +355,14 @@ if __name__ == '__main__':
     orekit.initVM()
     setup_orekit_curdir(from_pip_library=True)
 
-
+    from libraries.windowTools import DatasetCode
     partNumber = 'H50GEONEOPSSSS03'
+    datasetcode = DatasetCode(partNumber)
     satData = pd.read_csv("./data/satelliteData_Full.csv")
     allObs = pd.read_csv("./data/sampleWindow.csv")
 
-    flag, orbElems, metadata = basicScoring(allObs,satData,partNumber)
+    #print(satData['satNo'])
+
+    #print(datasetcode.PercentOrb)
+    flag, orbElems, metadata = basicScoring(datasetcode,allObs,satData)
     print(metadata)

@@ -293,7 +293,11 @@ def slide(sub_batch, window_size, code):
             score_best = score_temp
             bin_best = bin
             metadata_best = metadata_temp
-
+                
+            # Break loop if score is T1
+            if score_temp == 4:
+                break
+                    
         #-------------------------------#
         print(f"Windowed Bin Score: {score_temp}")
         #-------------------------------#

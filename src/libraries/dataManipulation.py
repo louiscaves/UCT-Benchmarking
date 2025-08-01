@@ -155,7 +155,7 @@ def _downsampleAbsolute(ref_obs, sat_params, objp, obs_max, rand, rng, chosen_sa
                 ...
             }
             All values are in km, degrees, and seconds as appropriate.
-        objp (float): Percentage of objects to downsample.
+        objp (Tuple of floats): Tuple of (min%, max%, target%) in decimal.
         obs_max (int): Max observation count for the chosen objects.
         rand, rng (float): Random seed for reproducibility.
         bins (int): Number of bins for time downsampling. Defaults to 10.
@@ -192,11 +192,17 @@ def _downsampleAbsolute(ref_obs, sat_params, objp, obs_max, rand, rng, chosen_sa
     # Satellites already below or equal to obs_max stay as is
     already_low_sats = [sat for sat, count in sat_obs_counts.items() if count <= obs_max]
     
+    # End early if min reached
+    initial_fraction = len(already_low_sats) / len(satIDs)
+    
+    if initial_fraction >= objp[0]:
+        return ref_obs
+    
     # Candidates for downsampling (still above threshold)
     remaining_sats = [sat for sat, count in sat_obs_counts.items() if count > obs_max]
     
     # Compute how many we still need to downsample
-    total_target = int(np.ceil(objp * len(satIDs)))
+    total_target = int(np.ceil(objp[2] * len(satIDs)))
     remaining_needed = max(0, total_target - len(already_low_sats))
     
     # Sort the remaining sats by *fewest obs first*
@@ -332,8 +338,8 @@ def _lowerOrbitCoverage(ref_obs, sat_params, objp, coveragep, rng, chosen_sats =
                 ...
             }
             All values are in km, degrees, and seconds as appropriate.
-        objp (float) Percentage of objects which should contain low-coverage orbits.
-        coveragep (float): Max orbital coverage for the chosen objects.
+        objp (Tuple of floats) Tuple of (min%, max%, target%) in decimal.
+        coveragep (Tuple of floats): (Max, Min) orbital coverage for the chosen objects.
         rng (float): Random seed for reproducability.
         chosen_sats (List): List of satellites to consider for coverage downsampling. Defaults to None, which allows sat-agnostic downsampling.
 
@@ -341,6 +347,8 @@ def _lowerOrbitCoverage(ref_obs, sat_params, objp, coveragep, rng, chosen_sats =
         ref_obs, dataset: Downsampled DataFrames.
         err: Returns 1 if function failed, else 0.
     '''
+    
+    err = 0
 
     # --------------------------------------------------------------------
     # Compute current orbit coverage and check current coverages
@@ -371,15 +379,22 @@ def _lowerOrbitCoverage(ref_obs, sat_params, objp, coveragep, rng, chosen_sats =
         
     # Check how many satellites currently meet the threshold
     coverage_series = pd.Series(coverages)
-    low_coverage_sats = coverage_series[coverage_series <= coveragep].index
-    high_coverage_sats = coverage_series[coverage_series > coveragep].index
+    low_coverage_sats = coverage_series[coverage_series <= coveragep[0]].index
+    high_coverage_sats = coverage_series[coverage_series > coveragep[0]].index
     
     total_sat_count = len(satIDs)
-    required_low_coverage_sats = int(np.ceil(objp*total_sat_count))
     
     # Return without change if already meets requirements
-    if len(low_coverage_sats) >= required_low_coverage_sats:
-        return ref_obs, 0
+    min_required = int(np.ceil(objp[0] * total_sat_count))
+    target_required = int(np.ceil(objp[2] * total_sat_count))
+    
+    if len(low_coverage_sats) >= min_required:
+        return ref_obs, err
+    
+    # Compute how many more sats we need to prune
+    sats_to_prune = target_required - len(low_coverage_sats)
+    if sats_to_prune <= 0:
+        return ref_obs, err
 
     # --------------------------------------------------------------------
     # Downsample to obtain required coverage
@@ -397,10 +412,11 @@ def _lowerOrbitCoverage(ref_obs, sat_params, objp, coveragep, rng, chosen_sats =
         .tolist()
     )
     
-    while len(successfully_pruned) < required_low_coverage_sats - len(low_coverage_sats):
+    while len(successfully_pruned) < sats_to_prune:
         if not remaining_candidates:
-            print("Warning: Could not meet desired coverage reduction. Returning original input.")
-            return ref_obs, 1
+            print("Warning: Could not meet desired coverage reduction.")
+            err = 1
+            break
     
         # Select the lowest coverage satellite that hasn’t been tried yet
         sat = remaining_candidates.pop(0)
@@ -410,6 +426,8 @@ def _lowerOrbitCoverage(ref_obs, sat_params, objp, coveragep, rng, chosen_sats =
             continue  # skip unusable satellites
     
         max_area = (np.pi * sat_params[sat]['Semi-Major Axis'] ** 2)
+        min_coverage_area = coveragep[1] * max_area
+        target_coverage_area = coveragep[0] * max_area
         n = len(points[sat])
         point_list = points[sat].to_dict('records')
     
@@ -454,11 +472,30 @@ def _lowerOrbitCoverage(ref_obs, sat_params, objp, coveragep, rng, chosen_sats =
         area = _full_polygon_area(point_list)
         current_dropped = []
     
-        while area > coveragep * max_area and remaining > 3:
+        while area > target_coverage_area and remaining > 3:
             while heap:
                 neg_area, i = heapq.heappop(heap)
-                if not removed[i]:
-                    break
+                if removed[i]:
+                    continue
+                projected_area = area - abs(neg_area)  # neg_area is negative
+                if projected_area < min_coverage_area:
+                    continue  # Skip this point, it would drop too far
+                    
+                area -= abs(neg_area)
+                removed[i] = True
+                current_dropped.append(nodes[i]['point']['id'])
+                total_removed += 1
+                remaining -= 1
+            
+                pi = nodes[i]['prev']
+                ni = nodes[i]['next']
+                nodes[pi]['next'] = ni
+                nodes[ni]['prev'] = pi
+            
+                _push(pi)
+                _push(ni)
+                
+                break
             else:
                 if not relax:
                     relax = True
@@ -466,24 +503,9 @@ def _lowerOrbitCoverage(ref_obs, sat_params, objp, coveragep, rng, chosen_sats =
                     for j in range(n):
                         _push(j)
                     continue
-                break
+                break # no valid points left and already relaxed
     
-            area_loss = -neg_area
-            area -= area_loss
-            removed[i] = True
-            current_dropped.append(nodes[i]['point']['id'])
-            total_removed += 1
-            remaining -= 1
-    
-            pi = nodes[i]['prev']
-            ni = nodes[i]['next']
-            nodes[pi]['next'] = ni
-            nodes[ni]['prev'] = pi
-    
-            _push(pi)
-            _push(ni)
-    
-        if area <= coveragep * max_area and remaining >= 3:
+        if area <= target_coverage_area and area >= min_coverage_area and remaining >= 3:
             dropped_ids.extend(current_dropped)
             successfully_pruned.add(sat)
       
@@ -494,7 +516,7 @@ def _lowerOrbitCoverage(ref_obs, sat_params, objp, coveragep, rng, chosen_sats =
     mask_ref = ~ref_obs['id'].map(dropped_id_set.__contains__)
     ref_obs = ref_obs.loc[mask_ref].reset_index(drop=True)
     
-    return ref_obs, 0
+    return ref_obs, err
 
 def _increaseTrackDistance(ref_obs, sat_params, objp, trackp, rng, chosen_sats=None):
     '''
@@ -521,7 +543,7 @@ def _increaseTrackDistance(ref_obs, sat_params, objp, trackp, rng, chosen_sats=N
                 ...
             }
             All values are in km, degrees, and seconds as appropriate.
-        objp (float) Percentage of objects which should contain a long period gap.
+        objp (Tuple of floats): Tuple of (min%, max%, target%) in decimal.
         trackp (float): Desired gap size (in percentage of period).
         rng (float): Random seed for reproducability.
         chosen_sats (List): List of satellites to consider for track downsampling. Defaults to None, which allows sat-agnostic downsampling.
@@ -530,6 +552,8 @@ def _increaseTrackDistance(ref_obs, sat_params, objp, trackp, rng, chosen_sats=N
         ref_obs, dataset: Downsampled DataFrames.
         err: Returns 1 if function failed, else 0.
     '''
+    
+    err = 0
 
     # --------------------------------------------------------------------
     # Compute the maximum time gap between observations per satellite
@@ -568,10 +592,17 @@ def _increaseTrackDistance(ref_obs, sat_params, objp, trackp, rng, chosen_sats=N
     
     # Calculate how many satellites should have widened gaps
     total_sats = len(sufficient_sats) + len(insufficient_sats)
-    desired_num_wide = int(np.ceil(objp*total_sats))
+    min_required = int(np.ceil(objp[0] * total_sats))
+    target_required = int(np.ceil(objp[2] * total_sats))
+    
+    # Return early if meets min threshold
+    if len(sufficient_sats) >= min_required:
+        return ref_obs, err
     
     # Determine how many additional satellites need gap widening
-    num_to_prune = max(0, desired_num_wide - len(sufficient_sats))
+    num_to_prune = target_required - len(sufficient_sats)
+    if num_to_prune <= 0:
+        return ref_obs, err
     num_to_prune = min(num_to_prune, len(insufficient_sats))  # Don't exceed available sats
     
     # --------------------------------------------------------------------
@@ -592,8 +623,8 @@ def _increaseTrackDistance(ref_obs, sat_params, objp, trackp, rng, chosen_sats=N
     
     while len(successfully_pruned) < num_to_prune:
         if not remaining_candidates:
-            print("Warning: Could not achieve desired number of satellites with widened gaps. Returning original input.")
-            return ref_obs, 1
+            print("Warning: Could not achieve desired number of satellites with widened gaps.")
+            err = 1
 
         # Pick the satellite with highest existing gap to try pruning
         sat = remaining_candidates.pop(0)
@@ -659,7 +690,7 @@ def _increaseTrackDistance(ref_obs, sat_params, objp, trackp, rng, chosen_sats=N
     mask_ref = ~ref_obs['id'].map(dropped_id_set.__contains__)
     ref_obs = ref_obs.loc[mask_ref].reset_index(drop=True)
     
-    return ref_obs, 0
+    return ref_obs, err
 
 def downsampleData(ref_obs, sat_params, orbit_coverage, track_length, obs_count, bins=10, rand=None):
     '''  
@@ -688,15 +719,15 @@ def downsampleData(ref_obs, sat_params, orbit_coverage, track_length, obs_count,
             All values are in km, degrees, and seconds as appropriate.
         orbit_coverage (Dict): Dictionary of coverage downsample requests in the following form:
             - 'sats': List of sat IDs (leave as None if all requested)
-            - 'p_bounds': Tuple of lower and upper percentages in decimal
-            - 'p_coverage': Requested max coverage in decimal
+            - 'p_bounds': Tuple of (min%, max%, target%) in decimal
+            - 'p_coverage': Requested (max, min) coverage in decimal
         track_length (Dict): Dictionary of track downsample requests in the following form:
             - 'sats': List of sat IDs (leave as None if all requested)
-            - 'p_bounds': Tuple of lower and upper percentages in decimal
+            - 'p_bounds': Tuple of (min%, max%, target%) in decimal
             - 'p_track': Requested track length in multiples of period
         obs_count (Dict): Dictionary of observation downsample requests in the following form:
             - 'sats': List of sat IDs (leave as None if all requested)
-            - 'p_bounds': Tuple of lower and upper percentages in decimal
+            - 'p_bounds': Tuple of (min%, max%, target%) in decimal
             - 'obs_max': Requested maximum obs count
         bins (int): Number of bins for time downsampling. Defaults to 10.
         rand (float): Random seed for reproducability. Defaults to None.
@@ -714,11 +745,11 @@ def downsampleData(ref_obs, sat_params, orbit_coverage, track_length, obs_count,
         rng = np.random.default_rng()
         
     # Coverage
-    ref_obs, _ = _lowerOrbitCoverage(ref_obs, sat_params, orbit_coverage['p_bounds'][0], orbit_coverage['p_coverage'], rng, orbit_coverage['sats'])
+    ref_obs, _ = _lowerOrbitCoverage(ref_obs, sat_params, orbit_coverage['p_bounds'], orbit_coverage['p_coverage'], rng, orbit_coverage['sats'])
     # Gaps
-    ref_obs, _ = _increaseTrackDistance(ref_obs, sat_params, track_length['p_bounds'][0], track_length['p_track'], rng, track_length['sats'])
+    ref_obs, _ = _increaseTrackDistance(ref_obs, sat_params, track_length['p_bounds'], track_length['p_track'], rng, track_length['sats'])
     # Max count
-    ref_obs = _downsampleAbsolute(ref_obs, sat_params, obs_count['p_bounds'][0], obs_count['obs_max'], rand, rng, obs_count['sats'])
+    ref_obs = _downsampleAbsolute(ref_obs, sat_params, obs_count['p_bounds'], obs_count['obs_max'], rand, rng, obs_count['sats'])
     
     # --------------------------------------------------------------------
     # Determine final metrics

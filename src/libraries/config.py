@@ -56,7 +56,7 @@ lowObjectCount = 10
 batchSizeMultiplier = 10
 batchSizeDecayRate = 0.01
 slide_resolution = 0
-thresholds = [4, 3, 3, 2, 2, 2, 1, 1, 1, 1]
+thresholds = ["T1", "T2", "T2", "T3", "T3", "T3", "T4", "T4", "T4", "T4"]
 
 ## --- Propagator Model --- ##
 #  Define default parameters for solar radiation pressure and atmospheric drag

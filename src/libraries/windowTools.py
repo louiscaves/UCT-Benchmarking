@@ -1,3 +1,5 @@
+<<<<<<< Updated upstream
+<<<<<<< Updated upstream
 # -*- coding: utf-8 -*-
 """
 Created on Thu Jul 30 2025
@@ -5,6 +7,12 @@ Created on Thu Jul 30 2025
 @author: Cameron Smith
 """
 
+=======
+'''Author: Cameron Smith'''
+>>>>>>> Stashed changes
+=======
+'''Author: Cameron Smith'''
+>>>>>>> Stashed changes
 #imports
 import pandas as pd
 import numpy as np

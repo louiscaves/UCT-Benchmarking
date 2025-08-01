@@ -53,9 +53,9 @@ lowObjectCount = 10
 
 ## --- Window Selection: Batch Size for pulling data --- ##
 # (set arbitrarily) #
-batchSizeMultiplier = 10
+batchSizeMultiplier = 5
 batchSizeDecayRate = 0.01
-slide_resolution = 0
+slide_resolution = .05
 thresholds = ["T1", "T2", "T2", "T3", "T3", "T3", "T4", "T4", "T4", "T4"]
 
 ## --- Propagator Model --- ##

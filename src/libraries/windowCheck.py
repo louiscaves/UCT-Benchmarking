@@ -190,7 +190,7 @@ def thresholdConvert(thresholds_strs):
     }
 
     # Convert to a list format
-    return [tier_to_values[t] for t in tiers]
+    return [tier_to_value[t] for t in thresholds_strs]
 
 
 
@@ -576,7 +576,8 @@ def windowMain(codes, UDL_token):
         #-------------------------------#
 
         # Convert the code strings to int
-        window_size = int(code.TimeWindow)
+        # window_size = int(code.TimeWindow)
+        window_size=.02
 
         # Define final epoch to start
         end_epoch = dt.datetime.now()

@@ -211,7 +211,7 @@ def thresholdCheck(batch_temp, thresh_des, code):
     '''
         
     # Call the scoring function to find the threshold for the data
-    thresh_curr, _ = basicScoring(code, batch_temp, satData = pd.read_csv("data/satelliteData_Full.csv"))
+    thresh_curr, _, _ = basicScoring(code, batch_temp, satData = pd.read_csv("data/satelliteData_Full.csv"))
 
     # Return boolean based on threshold
     if thresh_curr >= thresh_des:

@@ -47,7 +47,7 @@ def generatePDF(data, output_path = path, path_flag = False):
     residual_cand = data.get("residual_cand_results")
     '''
     Generates a PDF report with the provided data.
-     CAn either grab the json file driectly or the dictionary as a function parameter.
+    Can either grab the json file driectly or the dictionary as a function parameter.
     Parameters:
     - data: The raw results data.
     - assoc: Association results.
@@ -71,11 +71,11 @@ def generatePDF(data, output_path = path, path_flag = False):
             self.cell(0,10,'INSERT DATASET CODE HERE', ln=True, align='C')
 
 
-            self.image("Reverse_IH-Horizontal_VT-ARC.png", x=5, y=5, w=50)
-            self.image("SSC logo.png", x=170, y=3, w=12)
-            self.image("TAB_LAB_invert_1.png", x=185, y=3, w=20)
-            self.image("sean_explains.png", x=10, y=20, w=20)
-            self.image("TicTac.png",  x=195, y=285, w=5)
+            self.image("libraries/Reverse_IH-Horizontal_VT-ARC.png", x=5, y=5, w=50)
+            self.image("libraries/SSC logo.png", x=170, y=3, w=12)
+            self.image("libraries/TAB_LAB_invert_1.png", x=185, y=3, w=20)
+            self.image("libraries/sean_explains.png", x=10, y=20, w=20)
+            self.image("libraries/TicTac.png",  x=195, y=285, w=5)
 
             self.ln(15)  # Add space below header
             self.set_text_color(0, 0, 0)  # Reset to black

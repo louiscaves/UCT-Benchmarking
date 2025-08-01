@@ -1,10 +1,4 @@
-import numpy as np
-import pandas as pd
-from astropy.time import Time
-import base64
-from concurrent.futures import ProcessPoolExecutor
-import multiprocessing
-
+# -*- coding: utf-8 -*-
 '''
 gauss.py is the main driver file for TLE generation for UCTP input. To do this, the 
 file calls the gaussSorter() function to find a list of states for each of the sets
@@ -21,6 +15,14 @@ Created: 16 July 2025
 
 Updated: 31 July 2025
 '''
+
+
+import numpy as np
+import pandas as pd
+from astropy.time import Time
+import base64
+from concurrent.futures import ProcessPoolExecutor
+import multiprocessing
 
 
 def generateTriplets(obs):

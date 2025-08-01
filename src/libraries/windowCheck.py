@@ -190,7 +190,7 @@ def thresholdConvert(thresholds_strs):
     }
 
     # Convert to a list format
-    return [tier_to_values[t] for t in tiers]
+    return [tier_to_value[t] for t in thresholds_strs]
 
 
 

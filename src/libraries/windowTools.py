@@ -393,8 +393,7 @@ def setRecycler(desired_sets, existing_sets):
     
         
         #turn list into DatasetCode objects
-    print(existing_sets)
-    existing_sets = [DatasetCode(set) for set in existing_sets]
+    # existing_sets = [DatasetCode(set) for set in existing_sets]
     #return redundant sets and remove redundancies from desired sets
     redundant_sets = [x for x in desired_sets if x in existing_sets]
     desired_sets = [x for x in desired_sets if x not in redundant_sets]
@@ -408,7 +407,7 @@ def setRecycler(desired_sets, existing_sets):
                 recyclable_sets[dscode] = existing_dscode
                 break
 
-    desired_DatasetCodes = [code for code in desired_DatasetCodes if code not in recyclable_sets]
+    desired_DatasetCodes = [code for code in desired_sets if code not in recyclable_sets]
 
     #return list of remaining sets that cannot be downsampled internally, socre by whar can be recycled from the most other sets
     unrecyclable_sets = []

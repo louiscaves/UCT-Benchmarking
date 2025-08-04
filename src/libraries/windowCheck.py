@@ -209,9 +209,10 @@ def thresholdCheck(batch_temp, thresh_des, code):
     OUTPUTS
     boolean :  whether or not the score is greater than the desired threshold value
     '''
-        
+    print('Threshold Check bin:')
+    print(batch_temp['epochNormalized'])
     # Call the scoring function to find the threshold for the data
-    thresh_curr, _ = basicScoring(code, batch_temp, satData = pd.read_csv("data/satelliteData_Full.csv"))
+    thresh_curr, _, _ = basicScoring(code, batch_temp, satData = pd.read_csv("data/satelliteData_Full.csv"))
 
     # Return boolean based on threshold
     if thresh_curr >= thresh_des:
@@ -577,7 +578,7 @@ def windowMain(codes, UDL_token):
 
         # Convert the code strings to int
         # window_size = int(code.TimeWindow)
-        window_size=.02
+        window_size=0.2
 
         # Define final epoch to start
         end_epoch = dt.datetime.now()

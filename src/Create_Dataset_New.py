@@ -73,8 +73,8 @@ if __name__ == "__main__":
 
 
         # Get reference state vectors and TLEs
-        endTime = observations['obTime'].max() # get the latest observation time
-        referenceSVs, referenceTLEs, satList, _ = apiI.pullStates(UDL_token,satIDs,datasetCode.TimeWindow,'days',endTime=endTime)
+        endTime = pd.to_datetime(observations['obTime'].max()) # get the latest observation time
+        referenceSVs, referenceTLEs, satList, _ = apiI.pullStates(UDL_token,satIDs,int(datasetCode.TimeWindow),'days',end_time=endTime)
         # pullStates will only return SVs and TLEs for satellites that have info on UDL. satList is list of satIDs that we returned data for in order that they appear
         # Condider removing satellites for which we have no state data
 
@@ -90,7 +90,12 @@ if __name__ == "__main__":
         # raw obs to TLEs
         # NOTE: This line has not been tested in the driver
         #TLEdataset = TLEGeneration(observations, referenceSVs)
-        TLEdataset = None
+        TLEdataset = observations[['id','satNo','ra','declination']].copy() # Dummy dataset to allow saveData to work but bypass TLEgeneration
+
+        # Save dataframes to .csv for easy debugging
+        observations.to_csv("./data/observations_.csv", index=False)
+        referenceSVs.to_csv("./data/referenceSVs_.csv", index=False)
+        referenceTLEs.to_csv("./data/referenceTLEs_.csv", index=False)
 
         # For each 'bin' (datasetCode), save a dataset to database
         # Save Created Dataset to a JSON file and save in database
@@ -112,7 +117,7 @@ if __name__ == "__main__":
 
 
 
-
+'''
 
 
     
@@ -124,7 +129,7 @@ if __name__ == "__main__":
     timeunit = 'hours'
     end_timestamp = 'now'
     
-    '''
+
     api_options = {
         # Source
         "udl": True, 
@@ -160,7 +165,7 @@ if __name__ == "__main__":
         "avg_sat": True,
         "calibration_sat": True
     }
-    '''
+
     
     # Authenticate
     # This is Gabriel's login, future pull from operator
@@ -191,9 +196,9 @@ if __name__ == "__main__":
     
     # Save all data as csv (input into blackbox)
     # Output is in UDL format for now
-    '''
-    Insert format once we make changes
-    '''
+
+    #Insert format once we make changes
+    
     #tr, m = dataM.binTracks(obsTruthData, svTruthData)
     t.mark('Track Binning')
     
@@ -202,11 +207,10 @@ if __name__ == "__main__":
     
     
     output_json = apiI.saveDataset(obsTruthData, dataset, obsTruthData[['id','satNo','ra','declination']],obsTruthData[['id','ra','declination']], svTruthData, elsetTruthData, './data/output_dataset.json')
-    
-    '''
+
     with open('./data/Patrick_obs_output_dataset.json', 'w') as f:
         json.dump(output_json['dataset_obs'], f)
-    '''
+
     
     #o, d, s, e = apiI.loadDataset('./data/output_dataset.json')
     t.mark('Load JSON')
@@ -218,4 +222,4 @@ if __name__ == "__main__":
     #svTruthData.to_csv("./data/ref_orbits.csv", index=False)
     #dataset.to_csv("./data/dataset.csv", index=False)
     
-    # Send to UCTP...
+    # Send to UCTP...'''

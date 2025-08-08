@@ -875,6 +875,9 @@ def saveDataset(ref_obs,ref_track,ref_sv,ref_elset,output_path):
     # Avoid modifying in place
     ref_obs = ref_obs.copy()
     ref_track = ref_track.copy()
+
+    # convert obTime columns to timestamps if not already
+    ref_obs['obTime'] = pd.to_datetime(ref_obs['obTime'])
     
     # --------------------------------------------------------------------
     # Generate decorrelated obs dataset

@@ -37,9 +37,9 @@ class DatasetCode:
     
     #sensor param and sensor param that contains them
     sensor_superiors = {
-        'OP': ['OR','RO'],
-        'RA': ['RR','RO'],
-        'RF': ['OR','RR']}
+        'OP': ['OR','RO','FU','OP'],
+        'RA': ['RR','RO','FU','RA'],
+        'RF': ['OR','RR','RF','FU'],}
     
     #UDL service names
     sensor_type_queries = {
@@ -133,7 +133,7 @@ def createDatasetCodeGUI():
         'Calibration': 0
     }
 
-    object_distribution = [20, 10]
+    object_distribution = [20]
 
     orbital_regime = {
         'LEO': 0,
@@ -347,21 +347,21 @@ def codeGenerator(parameters):
     # --- Percent of Orbit Tracked ---
     percent_dict = parameters.at[5, 'Value']
     percent_mask = [bool(percent_dict[key]) for key in percent_dict]
-    percents = ['A', 'S', 'L']  # All, Some, Low
+    percents = ['A', 'S', 'N']  # All, Some, Low
     percent_comb = np.array(percents)[percent_mask]
     print(percent_comb)
 
     # --- Track Gap Periods ---
     period_dict = parameters.at[6, 'Value']
     period_mask = [bool(period_dict[key]) for key in period_dict]
-    periods = ['A', 'S', 'L']
+    periods = ['A', 'S', 'N']
     period_comb = np.array(periods)[period_mask]
     print(period_comb)
 
     # --- Observation Counts ---
     obs_count_dict = parameters.at[7, 'Value']
     obs_count_mask = [bool(obs_count_dict[key]) for key in obs_count_dict]
-    obs_counts = ['A', 'S', 'L']
+    obs_counts = ['A', 'S', 'N']
     obs_count_comb = np.array(obs_counts)[obs_count_mask]
     print(obs_count_comb)
 

@@ -55,7 +55,7 @@ def batchPull(code, start_epoch, end_epoch, UDL_token):
     batchsize=end_time-start_time
 
     #print sensortypes being queried
-    sensor_types = [key for key, value_list in code.sensor_superiors.items() if code.SensorType in value_list]
+    sensor_types = [key for key, value_list in code.sensor_superiors.items() if code.SensorType in value_list or code.SensorType == key]
     print(sensor_types)
 
     #read regimes being queried    

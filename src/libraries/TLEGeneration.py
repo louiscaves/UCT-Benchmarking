@@ -179,7 +179,7 @@ def TLEGeneration(ref_obs, ref_sv):
                                 'meanMotionDDot', 'origObjectId'
                                 ])
 
-    IODresults = gaussSorter(binned[6:8]) #Remove limiting 2 once testing is done
+    IODresults = gaussSorter(binned) 
     # Find the states from the data
     # Pull the tuplet for each satellite
     for j in range(len(IODresults)):

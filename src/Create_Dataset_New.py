@@ -9,6 +9,7 @@
 import numpy as np
 import os
 import json
+import pandas as pd
 
 # === Import Local Dependencies ===
 import libraries.apiIntegration as apiI
@@ -35,6 +36,8 @@ if __name__ == "__main__":
     
     t.mark('Start')
 
+    satelliteData = pd.read_csv('./data/satelliteData_Full.csv')
+
     # Create Dataset codes based on user input, opens a dialog box for user input
     datasetCodeDataframe = windowTools.createDatasetCodeGUI()
     datasetCodes = windowTools.codeGenerator(datasetCodeDataframe)
@@ -42,33 +45,64 @@ if __name__ == "__main__":
 
     # Window selection based on user input
     # DO NOT SAVE UDL PASSWORD OR TOKEN TO THE GITHUB/GITLAB PLEASE
-    UDL_token = apiI.UDLTokenGen("Username","Password")
+    # Save UDL Base64 token to environment variable UDL_TOKEN
+
+    #UDL_token = apiI.UDLTokenGen(Username,Password)
+    UDL_token = os.getenv('UDL_TOKEN')
     bins = windowCheck.windowMain(datasetCodes,UDL_token)
 
     for bin in bins:
         datasetCode, tierThreshold, observations, orbElms, metaData = bin
+        # Pull list of satellites from each bin
+        satIDs = observations['satNo'].unique() # untested
+
         # Remove satellites with obs < min threshold
         if tierThreshold == 'T4':
+            # Need to simulate objects to reach desired object type dnesity
             print('T4 NOT implemented. Moving On')
-            pass # logic not yet implemented in basicScoringFunctyion
-
-            # we would need to simulate objects here
-        
+            pass # logic not yet implemented in basicScoringFunction
+        if tierThreshold == 'T3':
+            # Need to simulate observations to reach desired data quality
+            print('T3 NOT implemented. Moving On')
+            pass
+        #if tierThreshold == 'T2':
         # Everything will be passed to downsample, if no downsample required, function will pass
-        # Sim before downsample
+        # Need to downsample to reach desired data quality
+        print('T2 NOT implemented. Moving On')
+        pass
+
+
+        # Get reference state vectors and TLEs
+        endTime = observations['obTime'].max() # get the latest observation time
+        referenceSVs, referenceTLEs, satList, _ = apiI.pullStates(UDL_token,satIDs,datasetCode.TimeWindow,'days',endTime=endTime)
+        # pullStates will only return SVs and TLEs for satellites that have info on UDL. satList is list of satIDs that we returned data for in order that they appear
+        # Condider removing satellites for which we have no state data
+
+        # Merge mass and crossSection data into referenceSVs
+        massCrossSection = satelliteData[['satNo', 'mass', 'xSectAvg']].copy()
+        massCrossSection.rename(columns={'xSectAvg': 'crossSection'}, inplace=True)
+        referenceSVs = pd.merge(referenceSVs, massCrossSection, on='satNo', how='left')
+        referenceSVs = referenceSVs.fillna({
+            'mass': 0,
+            'crossSection': 0
+            })
+
+        # raw obs to TLEs
+        # NOTE: This line has not been tested in the driver
+        #TLEdataset = TLEGeneration(observations, referenceSVs)
+        TLEdataset = None
+
+        # For each 'bin' (datasetCode), save a dataset to database
+        # Save Created Dataset to a JSON file and save in database
+        output_json = apiI.saveDataset(observations, TLEdataset, referenceSVs , referenceTLEs, './data/output_dataset.json')
+
+
+
         
         
         
         
-        
-        
-        '''if tierThreshold == 'T1':
-            # Downsample
-        elif tierThreshold == 'T3':
-            # Sim obs
-        elif tierThreshold == 'T4':
-            # Sim obj
-            '''
+
     
 
 

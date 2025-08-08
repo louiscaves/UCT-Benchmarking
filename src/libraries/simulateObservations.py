@@ -5,7 +5,7 @@ Created on Mon Jun 30 2025
 @author: Louis Caves
 """
 
-import config
+import libraries.config as config
 
 # Define Functions for simulating observations from TLE or state vector
 def simulateObs(input1, input2, timespan, sensorsDataFrame, positionNoise=config.positionNoise, angularNoise=config.angularNoise, step=10.0, satelliteParameters=[99999, 0, 0]):
@@ -296,6 +296,74 @@ def toObsSchema(results, satNo, noiseCharacteristics):
     } for ts, ra, dec, sensorID, senLat, senLon, senAlt, Az, El, rangeVal in results])
     
     return df
+
+# Funciton not finished, need to loop thru to find when enough epochs added to simlist
+# one iteration implemented but not tested
+def epochsToSim(satNo,satObs,orbElems):
+    '''
+    Function to determine what epochs opbervations need to be simulated at for each satellite
+    Inputs:
+        satNo: NORAD ID of satellite data being simulated for
+        satObs: list of observations for the given satellite
+        orbElems: dict with orbital Elements, orbital coverage, track gap, etc for given satNo
+        
+    Outputs:
+        epochs[list]: list of times to be simmed at
+        '''
+    epochs = []
+
+    # if has long track gap, preserve long gap
+    if orbElems['Max Track Gap'] > config.longTrackGap:
+        # find gap
+        satObs['obTime'] = pd.to_datetime(satObs['obTime'], format='%Y-%m-%dT%H:%M:%S.%fZ')
+        satObs = satObs.sort_values(by='obTime').reset_index(drop=True)
+        timeDeltas = (satObs['obTime'].diff())
+        maxGap = timeDeltas.max()
+        timeDeltas = timeDeltas[timeDeltas != maxGap]
+        idx = timeDeltas.idxmax()
+        startTime, endTime = satObs['obTime'][idx-1:idx+1]
+
+    # find midpoint between (next) longest track gap
+    idxSecond = timeDeltas[timeDeltas != timeDeltas.max()].idxmax()
+    start, end = satObs['obTime'][idxSecond-1:idxSecond+1]
+    midpoint = (start + (end-start)/2).to_pydatetime()
+    epochs.append(midpoint)
+
+    # Find orbital coverage added by simulated point
+    # eccentricity and semimajor
+    a = orbElems['Semi-Major Axis']
+    e = orbElems['Eccentricity']
+
+    # location of first vertex
+    temp = orbElems['Orbital Polygon']
+    temp2 = temp[temp['id']==satObs.iloc[idxSecond]['id']]
+    x1 = float(temp2['x'].values[0])
+    x1C = x1-a*e
+    y1 = float(temp2['y'].values[0])
+    r1 = np.sqrt(x1C**2+y1**2)
+    theta1 = np.arctan2(y1,x1C)
+
+    # location of second vertex
+    temp = orbElems['Orbital Polygon']
+    temp2 = temp[temp['id']==satObs.iloc[idxSecond-1]['id']]
+    x2 = float(temp2['x'].values[0])
+    x2C = x2-a*e # shift origin to geometric center of circle from focus of ellipse
+    y2 = float(temp2['y'].values[0])
+    r2 = np.sqrt(x2C**2+y2**2)
+    theta2 = np.arctan2(y2,x2C)
+
+    # location of simulated vertex
+    thetaMid = (theta1 + theta2)/2
+    rMid = (r1+r2)/2
+    xMid = rMid * np.cos(thetaMid)
+    yMid = rMid * np.sin(thetaMid)
+
+    # Area of triangle made by three verticies
+    def triangleArea(x1, y1, x2, y2, x3, y3):
+        area = abs(x1*(y2 - y3) + x2*(y3 - y1) + x3*(y1 - y2)) / 2
+        return float(area)
+    areaAdded = triangleArea(x1C,y1,x2C,y2,xMid,yMid)
+    coverageAdded = areaAdded/(2*np.pi*a) # Normalize area of triangle by area of great circle
 
 # Test Cases
 if __name__ == "__main__":

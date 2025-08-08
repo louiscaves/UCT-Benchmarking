@@ -589,7 +589,8 @@ def orbit2OE(input1, input2):
         'RAAN': float(np.degrees(kep_orbit.getRightAscensionOfAscendingNode())),  # RAAN (degrees)
         'Argument of Perigee': float(np.degrees(kep_orbit.getPerigeeArgument())),          # Argument of perigee (degrees)
         'Mean Anomaly': float(np.degrees(kep_orbit.getMeanAnomaly())),              # Mean anomaly (degrees)
-        'Period': float(period)
+        'Period': float(period),
+        'Epoch': initialEpoch # Epoch of state vector or TLE
     }
 
 if __name__ =="__main__":

@@ -21,10 +21,11 @@ semiMajorAxis_GEO = 42164 # GEO is greater than or equal to this
 eccentricity_HEO = 0.7 # a HEO object has eccentricity greater than or equal to this value
 
 # percentage thresholds for what is high (A), standard (S), and low (N) percentage for orbital coverage, observation count, and track gap
+# lower, taget, and upper bounds in acending order
 # (set arbitrarily) #
-highPercentage = 0.9
-standardPercentage = 0.5
-lowPercentage = 0.1
+highPercentage = (0.9,0.95,1.0)
+standardPercentage = (0.4,0.5,0.6)
+lowPercentage = (0.0,0.05,0.1)
 
 # What is considered low orbital coverage (percentage), defined differently for LEO, MEO, and GEO
 # Orbit coverage is taken over a timespan of 3 orbital periods

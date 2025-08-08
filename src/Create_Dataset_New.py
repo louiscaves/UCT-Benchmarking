@@ -49,9 +49,13 @@ if __name__ == "__main__":
         datasetCode, tierThreshold, observations, orbElms, metaData = bin
         # Remove satellites with obs < min threshold
         if tierThreshold == 'T4':
+            print('T4 NOT implemented. Moving On')
             pass # logic not yet implemented in basicScoringFunctyion
+
             # we would need to simulate objects here
         
+        # Everything will be passed to downsample, if no downsample required, function will pass
+        # Sim before downsample
         
         
         

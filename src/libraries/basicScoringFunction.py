@@ -42,6 +42,10 @@ def basicScoring(datasetCode, allObs, satData):
     uniqueSats = allObs['satNo'].unique()
     results = []
 
+    # Find total time in days included in incoming dataframe
+    timeSpan = (pd.to_datetime(allObs['obTime']).max() - pd.to_datetime(allObs['obTime']).min()).total_seconds()/86400
+
+
     for sat in uniqueSats:
         if np.isnan(sat):
             continue
@@ -49,17 +53,18 @@ def basicScoring(datasetCode, allObs, satData):
         # Filter observations for the current satellite
         satObs = allObs[allObs['satNo'] == sat].copy()
         numObs = len(satObs)
+        numObsPer3day = 3*(numObs/timeSpan)
 
         # Skip if satellite is not in TLE database
         if sat not in satData['satNo'].values:
             continue
 
         # Extract TLE lines and compute orbital elements
-        line1, line2 = satData.loc[satData['satNo'] == 1328, ['line1', 'line2']].values[0]
+        line1, line2 = satData.loc[satData['satNo'] == sat, ['line1', 'line2']].values[0]
         orbElems = orbit2OE(line1, line2)
 
         # Calculate orbital coverage
-        coverage, _ = orbitCoverage(satObs, orbElems)
+        coverage, polygon_df = orbitCoverage(satObs, orbElems)
         coverage = float(coverage)
         period = orbElems['Period']
         if coverage < config.tooLowtoInclude:
@@ -94,11 +99,12 @@ def basicScoring(datasetCode, allObs, satData):
         # Save results
         results.append({
             'satNo': int(sat),
-            'numObs': numObs,
+            'numObs': numObsPer3day,
             'orbitCoverage': coverage,
             'maxGap': maxGap,
             'regime': regime,
-            'orbitalElements': orbElems
+            'orbitalElements': orbElems,
+            'orbitPolygon': polygon_df
         })
 
     results_df = pd.DataFrame(results)
@@ -115,9 +121,11 @@ def basicScoring(datasetCode, allObs, satData):
             'RAAN': oe['RAAN'],
             'Argument of Perigee': oe['Argument of Perigee'],
             'Mean Anomaly': oe['Mean Anomaly'],
+            'Epoch': oe['Epoch'],
             'Period': oe['Period'],
             'Number of Obs': sat['numObs'],
             'Orbital Coverage': sat['orbitCoverage'],
+            'Orbital Polygon': sat['orbitPolygon'],
             'Max Track Gap': sat['maxGap'],
         }
 
@@ -190,9 +198,9 @@ def basicScoring(datasetCode, allObs, satData):
 
 
     # read cutoff percentages from config file
-    highPercentage = config.highPercentage
-    stdPercentage = config.standardPercentage
-    lowPercentage = config.lowPercentage
+    highPercentage = config.highPercentage[1]
+    stdPercentage = config.standardPercentage[1]
+    lowPercentage = config.lowPercentage[1]
 
     # Desired object count
     if objectCount == 'S':
@@ -366,3 +374,4 @@ if __name__ == '__main__':
     #print(datasetcode.PercentOrb)
     flag, orbElems, metadata = basicScoring(datasetcode,allObs,satData)
     print(metadata)
+    print(orbElems)

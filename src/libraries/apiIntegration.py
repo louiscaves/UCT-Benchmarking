@@ -742,10 +742,11 @@ def pullStates(UDL_token,satIDs,timeframe,timeunit,dt=0.1,end_time='now'):
         timeframe (int): Timespan of sweep.
         timeunit (string): Unit of timeframe.
         dt (float): Rate limit for UDL calls in sec. Please check EULA or contact Bluestack before making this very small. Defaults to 0.1.
-        end_yime (datetime.datetime): Sets the end time of the data timespan. Defaults to 'now' which sets end to current time.
+        end_time (datetime.datetime): Sets the end time of the data timespan. Defaults to 'now' which sets end to current time.
         
     Returns:
         Pandas DataFrame: State vectors of requested satellites, with covariance.
+        Pandas DataFrame: TLEs of requested satellites.
         Array (int): All satellites that were actually obtained.
         Float: Runtime.
         
@@ -820,8 +821,32 @@ def pullStates(UDL_token,satIDs,timeframe,timeunit,dt=0.1,end_time='now'):
             sv_data[col] = 0
         else:
             sv_data[col] = sv_data[col].fillna(0)
+            
+    # Grab TLE data. Assumes that you can get it if a state vector exists
+    # Use "current" call if allowed, else grab individuals
+    if end_time == 'now':
+        elset_data = UDLQuery(UDL_token, "elset/current", {
+            "satNo": ",".join(map(str, satIDs)),
+        })
+    else:
+        params_list = [{
+            "satNo": str(ID),
+            "epoch": sweep_time,
+            "uct": "false",
+            "dataMode": "REAL",
+            "sort": "epoch,DESC",
+            "maxResults": 1
+        } for ID in satIDs]
+        elset_data = asyncUDLBatchQuery(UDL_token, "elset", params_list, dt)
         
-    return sv_data, sv_data["satNo"].unique(), time.perf_counter() - start_time
+    # If a satellite has no TLE data, drop it from list, state vectors, and obs
+    satIDs = elset_data["satNo"].unique()
+    sv_data = sv_data[sv_data['satNo'].isin(satIDs)]
+        
+    # Parse TLEs into usable orbital elements
+    elset_data["elset"] = elset_data.apply(lambda row: parseTLE(row['line1'], row['line2']), axis=1)
+        
+    return sv_data, elset_data, sv_data["satNo"].unique(), time.perf_counter() - start_time
     
 def saveDataset(ref_obs,ref_track,ref_sv,ref_elset,output_path):
     '''

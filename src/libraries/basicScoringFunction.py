@@ -133,7 +133,7 @@ def basicScoring(datasetCode, allObs, satData):
 
     # Identify HAMR targets
     HAMRs = satData[satData.HAMR == 'TRUE'].satNo.tolist()
-    numHAMRS = results_df[results_df.satNo.isin(HAMRs)]
+    #numHAMRS = results_df[results_df['satNo'].isin(HAMRs)]
     numObj = len(uniqueSats)
 
     # Orbital coverage thresholds

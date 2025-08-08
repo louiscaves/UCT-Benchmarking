@@ -1,10 +1,9 @@
-# -*- coding: utf-8 -*-
+
 """
 Created on Thu Jul 30 2025
 
 @author: Cameron Smith
 """
-
 #imports
 import pandas as pd
 import numpy as np
@@ -388,111 +387,27 @@ def codeGenerator(parameters):
 
 def setRecycler(desired_sets, existing_sets):
         
-    #return redundant sets and remove redundancies from desired sets
-    redundant_sets = desired_sets[desired_sets['Dataset Code'].isin(existing_sets['Dataset Code'])]
-    desired_sets.drop(index=(desired_sets[desired_sets['Dataset Code'].isin(redundant_sets['Dataset Code'])]).index, inplace=True)
+    
 
     #create dataset code class object
-    class DatasetCode:
-        regime_ranges = { #in kilometers
-            'LEO':'<2000',
-            'MEO':'2000..35786',
-            'GEO':'>35786'
-        }
-        
-        #dict of regime and all regimes containing that regime
-        regime_superiors = {
-            'LEO':['LMO','LGO','LHO','LMG','LMH','LGH','ALL'],
-            'MEO':['LMO','MGO','MHO','LMG','LMH','MGH','ALL'],
-            'GEO':['LGO','MGO','GHO','LMG','LGH','MGH','ALL'],
-            'HEO':['LHO','MHO','GHO','LMH','LGH','MGH','ALL'],
-            'LMO':['LMG','LMH','ALL'],
-            'LGO':['LMG','LGH','ALL'],
-            'LHO':['LMH','LGH','ALL'],
-            'MGO':['LMG','MGH','ALL'],
-            'MHO':['LMH','MGH','ALL'],
-            'GHO':['LGH','MGH','ALL'],
-            'ALL':[]}
-        
-        #sensor param and sensor param that contains them
-        sensor_superiors = {
-            'OP': ['OR','RO'],
-            'RA': ['RR','RO'],
-            'RF': ['OR','RR']}
-        
-        #UDL service names
-        sensor_type_queries = {
-            'OP': 'eoobservation',
-            'RA': 'radarobservation',
-            'RF': 'rfobservation'
-        }
-        
-        #dicts of params in order of least to most data required
-        obs_count_hierarchy = {'A':0,'S':1,'N':2}
-
-        coverage_hierarchy = {'A':0,'S':1,'N':2}
-
-        obj_count_hierarchy = {'L':0,'S':1,'H':2}
-
-        track_gap_hierarchy = {'A':0,'S':1,'N':2}
-
-        #less than function that compares two dataset codes for if one could be recycled from another
-        def __lt__(self, other):
-            if ((self.ObjType==other.ObjType or self.ObjType=='U')
-            and (self.ObjDist<=other.ObjDist or self.ObjDist=='UN')
-            and (self.Regime==other.Regime or other.Regime in self.regime_superiors[self.Regime])
-            and (self.Event==other.Event or self.Event=='NE')
-            and (self.SensorType==other.SensorType or other.SensorType=='FU' or other.SensorType in self.sensor_superiors[self.SensorType])
-            and (self.coverage_hierarchy[self.PercentOrb] <= self.coverage_hierarchy[other.PercentOrb])
-            and (self.track_gap_hierarchy[self.TrackGapPer] <= self.track_gap_hierarchy[other.TrackGapPer])
-            and (self.obs_count_hierarchy[self.ObsCount]<=self.obs_count_hierarchy[other.ObsCount])
-            and (self.obj_count_hierarchy[self.ObjCount] <= self.obj_count_hierarchy[other.ObjCount])
-            and (self.TimeWindow <= other.TimeWindow)):
-                return True
-            else: return False
-            
-        def __init__(self,ObjType,ObjDist,Regime,Event,SensorType,PercentOrb,TrackGapPer,
-                    ObsCount,ObjCount,TimeWindow):
-            self.ObjType = ObjType
-            self.ObjDist = ObjDist
-            self.Regime = Regime
-            self.Event = Event
-            self.SensorType = SensorType
-            self.PercentOrb = PercentOrb
-            self.TrackGapPer = TrackGapPer
-            self.ObsCount = ObsCount
-            self.ObjCount = ObjCount
-            self.TimeWindow = TimeWindow
-        def __str__(self):
-            return f"{self.ObjType}{self.ObjDist}{self.Regime}{self.Event}{self.SensorType}" \
-                f"{self.PercentOrb}{self.TrackGapPer}{self.ObsCount}{self.ObjCount}{self.TimeWindow}"
-        def __repr__(self):
-            return self.__str__()
+    
         
         #turn list into DatasetCode objects
-    desired_DatasetCodes = []
-    for dscode in desired_sets['Dataset Code']:
-        dscode = DatasetCode(dscode[0],dscode[1:3],dscode[3:6],dscode[6:8],dscode[8:10],dscode[10],dscode[11],dscode[12],
-                        dscode[13],dscode[14:16])
-        desired_DatasetCodes.append(dscode)
-
-    existing_DatasetCodes = []
-    for dscode in existing_sets['Dataset Code']:
-        dscode = DatasetCode(dscode[0],dscode[1:3],dscode[3:6],dscode[6:8],dscode[8:10],dscode[10],dscode[11],dscode[12],
-                        dscode[13],dscode[14:16])
-        existing_DatasetCodes.append(dscode)
-
+    # existing_sets = [DatasetCode(set) for set in existing_sets]
+    #return redundant sets and remove redundancies from desired sets
+    redundant_sets = [x for x in desired_sets if x in existing_sets]
+    desired_sets = [x for x in desired_sets if x not in redundant_sets]
         
     #return dict of downsampleable sets
     recyclable_sets = dict()
-    for dscode in desired_DatasetCodes:
-        for existing_dscode in existing_DatasetCodes:
+    for dscode in desired_sets:
+        for existing_dscode in existing_sets:
             if dscode < existing_dscode:
                 print(f"Dataset Code {dscode} can be recycled from {existing_dscode}")
                 recyclable_sets[dscode] = existing_dscode
                 break
 
-    desired_DatasetCodes = [code for code in desired_DatasetCodes if code not in recyclable_sets]
+    desired_DatasetCodes = [code for code in desired_sets if code not in recyclable_sets]
 
     #return list of remaining sets that cannot be downsampled internally, socre by whar can be recycled from the most other sets
     unrecyclable_sets = []

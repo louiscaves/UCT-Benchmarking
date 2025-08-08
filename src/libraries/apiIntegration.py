@@ -513,7 +513,7 @@ def asyncUDLBatchQuery(token, service, params_list, dt=0.1, count=False, history
             _batchUDLQuery(token,service,params_list,dt,count,history)
         )
 
-def generateDataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_datapoints=0,endTime='now'):
+def generateDataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_datapoints=0,end_time='now'):
     """
     Generates a benchmark  dataset given satellites and various parameters.
     
@@ -525,7 +525,7 @@ def generateDataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_d
         timeunit (string): Unit of timeframe.
         dt (float): Rate limit for UDL calls in sec. Please check EULA or contact Bluestack before making this very small. Defaults to 0.1.
         max_datapoints (int): If > 0, limit of obs data return per satellite, returning newest obs. Defaults to 0 (disabled), max 10000.
-        endTime (datetime.datetime): Sets the end time of the data timespan. Defaults to 'now' which sets end to current time.
+        end_time (datetime.datetime): Sets the end time of the data timespan. Defaults to 'now' which sets end to current time.
         
     Returns:
         Pandas DataFrame: A dataset of "uct" observations.
@@ -543,10 +543,10 @@ def generateDataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_d
     # Start timing the entire operation
     start_time = time.perf_counter()
     
-    # Determine the time window for observation data based on the user-specified endTime
-    if endTime != 'now':
-        # Construct a UDL time range string from (endTime - timeframe) to endTime
-        sweep_time = datetimeToUDL(endTime - pd.Timedelta(**{timeunit: timeframe})) + '..' + datetimeToUDL(endTime)
+    # Determine the time window for observation data based on the user-specified end_time
+    if end_time != 'now':
+        # Construct a UDL time range string from (end_time - timeframe) to end_time
+        sweep_time = datetimeToUDL(end_time - pd.Timedelta(**{timeunit: timeframe})) + '..' + datetimeToUDL(end_time)
     else:
         # Use relative time if 'now' is specified
         sweep_time = '>now-' + str(timeframe) + ' ' + timeunit
@@ -565,14 +565,14 @@ def generateDataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_d
         params_list = [{k: v for k, v in d.items() if k != "maxResults"} for d in params_list]
     
     # Perform asynchronous UDL query for observational truth data
-    obsTruthData = asyncUDLBatchQuery(UDL_token, "eoobservation", params_list, dt)
+    obs_truth_data = asyncUDLBatchQuery(UDL_token, "eoobservation", params_list, dt)
     
     # Convert observation times to datetime objects
-    obsTruthData["obTime"] = [UDLToDatetime(t) for t in obsTruthData["obTime"]]
+    obs_truth_data["obTime"] = [UDLToDatetime(t) for t in obs_truth_data["obTime"]]
     
     # Cull satIDs list to only include those for which data was actually returned
     requested_sats = len(satIDs)
-    satIDs = obsTruthData["satNo"].unique()
+    satIDs = obs_truth_data["satNo"].unique()
     obs_sats = len(satIDs)
     
     # Compute elapsed time for the observation query step
@@ -588,11 +588,11 @@ def generateDataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_d
         "sort": "epoch,DESC",
     } for ID in satIDs]
         
-    stateTruthData = asyncUDLBatchQuery(UDL_token, "statevector", params_list, dt)
+    state_truth_data = asyncUDLBatchQuery(UDL_token, "statevector", params_list, dt)
     
     # Remove duplicate state vectors and prioritize ones with covariance
-    if stateTruthData['satNo'].nunique() < len(stateTruthData):
-        df = stateTruthData.copy()
+    if state_truth_data['satNo'].nunique() < len(state_truth_data):
+        df = state_truth_data.copy()
         # Create helper column to track presence of covariance
         cov_sources = ['eqCov', 'cov']
         df['has_cov'] = np.any(
@@ -609,7 +609,7 @@ def generateDataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_d
             df_with_cov_sorted = df_with_cov.sort_values(by='epoch', ascending=False)
         
             # Select the most recent row WITH covariance for each satellite
-            stateTruthData = (
+            state_truth_data = (
                 df_with_cov_sorted
                 .groupby('satNo', group_keys=False)
                 .head(1)
@@ -617,27 +617,27 @@ def generateDataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_d
             )
         else:
             # If absolutely no covariance anywhere, result is empty
-            stateTruthData = df_with_cov.copy()
+            state_truth_data = df_with_cov.copy()
         
         # Drop the helper column if it still exists
-        stateTruthData = stateTruthData.reset_index(drop=True)
-        stateTruthData.drop(columns='has_cov', inplace=True, errors='ignore')
+        state_truth_data = state_truth_data.reset_index(drop=True)
+        state_truth_data.drop(columns='has_cov', inplace=True, errors='ignore')
     
     # Convert epoch times to datetime
-    stateTruthData["epoch"] = [UDLToDatetime(t) for t in stateTruthData["epoch"]]
+    state_truth_data["epoch"] = [UDLToDatetime(t) for t in state_truth_data["epoch"]]
     
     # Format drag coeff and solar rad coeff correctly
     cols_to_fill = ['dragCoeff', 'solarRadPressCoeff']
     for col in cols_to_fill:
-        if col not in stateTruthData.columns:
-            stateTruthData[col] = 0
+        if col not in state_truth_data.columns:
+            state_truth_data[col] = 0
         else:
-            stateTruthData[col] = stateTruthData[col].fillna(0)
+            state_truth_data[col] = state_truth_data[col].fillna(0)
     
     # If a satellite has no orbit data, drop it from list and obs
-    satIDs = stateTruthData["satNo"].unique()
+    satIDs = state_truth_data["satNo"].unique()
     orbit_sats = len(satIDs)
-    obsTruthData = obsTruthData[obsTruthData['satNo'].isin(satIDs)]
+    obs_truth_data = obs_truth_data[obs_truth_data['satNo'].isin(satIDs)]
     
     # Obtain mass and cross-sectional area from Discosweb
     params = (
@@ -650,13 +650,13 @@ def generateDataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_d
     # Only interested in mass and area
     keys = ['satno','mass','xSectAvg']
     supp_data = pd.DataFrame([{k: d.get(k) for k in keys} for d in resp['attributes']])
-    # Rename columns for consistency with stateTruthData
+    # Rename columns for consistency with state_truth_data
     supp_data = supp_data.rename(columns={'satno': 'satNo', 'xSectAvg': 'crossSection'})
     # Fill any missing values with 0
     supp_data = supp_data.fillna(0)
     # Merge into main dataset, ensuring no info is lost
-    stateTruthData = pd.merge(stateTruthData, supp_data, on='satNo', how='left')
-    stateTruthData = stateTruthData.fillna({
+    state_truth_data = pd.merge(state_truth_data, supp_data, on='satNo', how='left')
+    state_truth_data = state_truth_data.fillna({
         'mass': 0,
         'crossSection': 0
     })
@@ -666,8 +666,8 @@ def generateDataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_d
     
     # Grab TLE data. Assumes that you can get it if a state vector exists
     # Use "current" call if allowed, else grab individuals
-    if endTime == 'now':
-        elsetTruthData = UDLQuery(UDL_token, "elset/current", {
+    if end_time == 'now':
+        elset_truth_data = UDLQuery(UDL_token, "elset/current", {
             "satNo": ",".join(map(str, satIDs)),
         })
     else:
@@ -679,29 +679,29 @@ def generateDataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_d
             "sort": "epoch,DESC",
             "maxResults": 1
         } for ID in satIDs]
-        elsetTruthData = asyncUDLBatchQuery(UDL_token, "elset", params_list, dt)
+        elset_truth_data = asyncUDLBatchQuery(UDL_token, "elset", params_list, dt)
     
     # If a satellite has no TLE data, drop it from list, state vectors, and obs
-    satIDs = elsetTruthData["satNo"].unique()
+    satIDs = elset_truth_data["satNo"].unique()
     elset_sats = len(satIDs)
-    obsTruthData = obsTruthData[obsTruthData['satNo'].isin(satIDs)]
-    stateTruthData = stateTruthData[stateTruthData['satNo'].isin(satIDs)]
+    obs_truth_data = obs_truth_data[obs_truth_data['satNo'].isin(satIDs)]
+    state_truth_data = state_truth_data[state_truth_data['satNo'].isin(satIDs)]
     
     # Parse TLEs into usable orbital elements
-    elsetTruthData["elset"] = elsetTruthData.apply(lambda row: parseTLE(row['line1'], row['line2']), axis=1)
+    elset_truth_data["elset"] = elset_truth_data.apply(lambda row: parseTLE(row['line1'], row['line2']), axis=1)
     
     # Compute elapsed time for TLE query step
     elset_elapsed_time = time.perf_counter() - sv_elapsed_time - obs_elapsed_time - start_time
     
     # Generate final dataset from observation data
-    dataset = obsTruthData.copy()
+    dataset = obs_truth_data.copy()
     dataset["uct"] = True  # Mark these as UCT/"unknown" points
     
     # Remove metadata columns that might identify data (silently ignore if any are missing)
     dataset = dataset.drop(columns=['satNo', 'idOnOrbit', "origObjectId", "rawFileURI", "createdAt", "trackId", "has_cov"], errors='ignore')
     
     # Create artificial track bins
-    binned,_ = binTracks(obsTruthData, stateTruthData)
+    binned,_ = binTracks(obs_truth_data, state_truth_data)
     id_to_track = {}
 
     for track_idx, (_, _, df) in enumerate(binned):
@@ -730,8 +730,99 @@ def generateDataset(UDL_token, ESA_token, satIDs,timeframe,timeunit,dt=0.1,max_d
         "Observed Satellites with SV Information": orbit_sats,
         "Observed Satellites with SV and TLE Information": elset_sats}
     
-    return dataset, obsTruthData, stateTruthData, elsetTruthData, satIDs, performance_data
+    return dataset, obs_truth_data, state_truth_data, elset_truth_data, satIDs, performance_data
 
+def pullStates(UDL_token,satIDs,timeframe,timeunit,dt=0.1,end_time='now'):
+    """
+    Generates a dataframe of state vectors from UDL data given desired window and satellites.
+    
+    Args:
+        UDL_token (string): Your UDL Base64 login token. If you don't have one, use UDLTokenGen or the Utilities page of the UDL Help site.
+        satIDs (numpy Array): List of satellites you wish to obtain vectors for.
+        timeframe (int): Timespan of sweep.
+        timeunit (string): Unit of timeframe.
+        dt (float): Rate limit for UDL calls in sec. Please check EULA or contact Bluestack before making this very small. Defaults to 0.1.
+        end_yime (datetime.datetime): Sets the end time of the data timespan. Defaults to 'now' which sets end to current time.
+        
+    Returns:
+        Pandas DataFrame: State vectors of requested satellites, with covariance.
+        Array (int): All satellites that were actually obtained.
+        Float: Runtime.
+        
+    Raises:
+        TypeError: If input types are incorrect.
+        HTTPError/ClientResponseError: If a query fails.
+    """
+    
+    # Start timing the entire operation
+    start_time = time.perf_counter()
+    
+    # Determine the time window for observation data based on the user-specified end_time
+    if end_time != 'now':
+        # Construct a UDL time range string from (end_time - timeframe) to end_time
+        sweep_time = datetimeToUDL(end_time - pd.Timedelta(**{timeunit: timeframe})) + '..' + datetimeToUDL(end_time)
+    else:
+        # Use relative time if 'now' is specified
+        sweep_time = '>now-' + str(timeframe) + ' ' + timeunit
+        
+    # Grabs state vector data
+    # Required to do batch call (no access to statevector/current)
+    params_list = [{
+        "satNo": str(ID),
+        "epoch": sweep_time,
+        "uct": "false",
+        "dataMode": "REAL",
+        "sort": "epoch,DESC",
+    } for ID in satIDs]
+        
+    sv_data = asyncUDLBatchQuery(UDL_token, "statevector", params_list, dt)
+    
+    # Remove duplicate state vectors and prioritize ones with covariance
+    if sv_data['satNo'].nunique() < len(sv_data):
+        df = sv_data.copy()
+        # Create helper column to track presence of covariance
+        cov_sources = ['eqCov', 'cov']
+        df['has_cov'] = np.any(
+            [df[col].notna() if col in df.columns else pd.Series(False, index=df.index) for col in cov_sources],
+            axis=0
+        )
+        
+        # Keep only rows with covariance
+        df_with_cov = df[df['has_cov']]
+        
+        # If no covariance for a satellite, it will disappear here
+        if not df_with_cov.empty:
+            # Sort by epoch descending so most recent first
+            df_with_cov_sorted = df_with_cov.sort_values(by='epoch', ascending=False)
+        
+            # Select the most recent row WITH covariance for each satellite
+            sv_data = (
+                df_with_cov_sorted
+                .groupby('satNo', group_keys=False)
+                .head(1)
+                .reset_index(drop=True)
+            )
+        else:
+            # If absolutely no covariance anywhere, result is empty
+            sv_data = df_with_cov.copy()
+        
+        # Drop the helper column if it still exists
+        sv_data = sv_data.reset_index(drop=True)
+        sv_data.drop(columns='has_cov', inplace=True, errors='ignore')
+    
+    # Convert epoch times to datetime
+    sv_data["epoch"] = [UDLToDatetime(t) for t in sv_data["epoch"]]
+    
+    # Format drag coeff and solar rad coeff correctly
+    cols_to_fill = ['dragCoeff', 'solarRadPressCoeff']
+    for col in cols_to_fill:
+        if col not in sv_data.columns:
+            sv_data[col] = 0
+        else:
+            sv_data[col] = sv_data[col].fillna(0)
+        
+    return sv_data, sv_data["satNo"].unique(), time.perf_counter() - start_time
+    
 def saveDataset(ref_obs,ref_track,ref_sv,ref_elset,output_path):
     '''
     Saves obtained data to a json file in the format:

@@ -160,6 +160,42 @@ def expFunc(window_size, batch_size, iteration, decay_rate):
 
 
 
+def thresholdConvert(thresholds_strs):
+    '''
+    The following helper function converts the user specifed list of thresholds into
+    numerical values for ease of boolean comparison. The relationship between the 
+    strings and their numnerical values are as follows:
+    --> 'T1' :  4  (may require downsampling)
+    --> 'T2' :  3  (requires downsampling)
+    --> 'T3' :  2  (requires observation sim)
+    --> 'T4' :  1  (requires object sim)
+    --> 'T5' :  0  (impossible)
+
+    INPUTS
+    thresholds_strs :  list of strings contianing the thresholds for each iteration; the
+            length of the list will be the amount of iterations ran for a given dataset
+    
+    OUTPUTS
+    threhsolds_ints :  list of integer threshold scores corresponding to the threshold
+            strings
+    '''
+
+    # Create a dictionary of assigned threshold integers
+    tier_to_value = {
+        "T1": 4,
+        "T2": 3,
+        "T3": 2,
+        "T4": 1,
+        "T5": 0
+    }
+
+    # Convert to a list format
+    return [tier_to_value[t] for t in thresholds_strs]
+
+
+
+
+
 def thresholdCheck(batch_temp, thresh_des, code):
     '''
     The following helper function scores a batch/sub-batch of data and compares it to
@@ -173,9 +209,10 @@ def thresholdCheck(batch_temp, thresh_des, code):
     OUTPUTS
     boolean :  whether or not the score is greater than the desired threshold value
     '''
-        
+    print('Threshold Check bin:')
+    print(batch_temp['epochNormalized'])
     # Call the scoring function to find the threshold for the data
-    thresh_curr, _ = basicScoring(code, batch_temp, satData = pd.read_csv("data/satelliteData_Full.csv"))
+    thresh_curr, _, _ = basicScoring(code, batch_temp, satData = pd.read_csv("data/satelliteData_Full.csv"))
 
     # Return boolean based on threshold
     if thresh_curr >= thresh_des:
@@ -257,7 +294,11 @@ def slide(sub_batch, window_size, code):
             score_best = score_temp
             bin_best = bin
             metadata_best = metadata_temp
-
+                
+            # Break loop if score is T1
+            if score_temp == 4:
+                break
+                    
         #-------------------------------#
         print(f"Windowed Bin Score: {score_temp}")
         #-------------------------------#
@@ -429,7 +470,7 @@ def windowCheck(window_size, batch_size, code, start_epoch, end_epoch, UDL_token
     '''
     
     # Pull scoring thresholds from config file
-    threshold_scores = con.thresholds
+    threshold_scores = thresholdConvert(con.thresholds)
 
     # Initialize score, bin, and termination flag values for loop
     score_temp = 0
@@ -540,7 +581,8 @@ def windowMain(codes, UDL_token):
         #-------------------------------#
 
         # Convert the code strings to int
-        window_size = int(code.TimeWindow)
+        # window_size = int(code.TimeWindow)
+        window_size=0.2
 
         # Define final epoch to start
         end_epoch = dt.datetime.now()

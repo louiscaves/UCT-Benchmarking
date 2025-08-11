@@ -9,13 +9,15 @@
 import numpy as np
 import os
 import json
+import pandas as pd
 
 # === Import Local Dependencies ===
 import libraries.apiIntegration as apiI
 from libraries.unitConversion import unitConversion
 import libraries.dataManipulation as dataM
-
+import libraries.windowTools as windowTools
 from libraries.timerClass import Timer
+import libraries.windowCheck as windowCheck
 
 from libraries.dataManipulation import binTracks
 
@@ -33,6 +35,92 @@ if __name__ == "__main__":
     t = Timer()
     
     t.mark('Start')
+
+    satelliteData = pd.read_csv('./data/satelliteData_Full.csv')
+
+    # Create Dataset codes based on user input, opens a dialog box for user input
+    datasetCodeDataframe = windowTools.createDatasetCodeGUI()
+    datasetCodes = windowTools.codeGenerator(datasetCodeDataframe)
+    t.mark('Dataset Codes Created')
+
+    # Window selection based on user input
+    # DO NOT SAVE UDL PASSWORD OR TOKEN TO THE GITHUB/GITLAB PLEASE
+    # Save UDL Base64 token to environment variable UDL_TOKEN
+
+    #UDL_token = apiI.UDLTokenGen(Username,Password)
+    UDL_token = os.getenv('UDL_TOKEN')
+    UDL_token = "QmlueWFtaW4uc3Rpdmk6UGxlYXNlRzF2ZU1lTW9yZURhdGE="
+    bins = windowCheck.windowMain(datasetCodes,UDL_token)
+
+    for bin in bins:
+        datasetCode, tierThreshold, observations, orbElms, metaData = bin
+        # Pull list of satellites from each bin
+        satIDs = observations['satNo'].unique() # untested
+
+        # Remove satellites with obs < min threshold
+        if tierThreshold == 'T4':
+            # Need to simulate objects to reach desired object type dnesity
+            print('T4 NOT implemented. Moving On')
+            pass # logic not yet implemented in basicScoringFunction
+        if tierThreshold == 'T3':
+            # Need to simulate observations to reach desired data quality
+            print('T3 NOT implemented. Moving On')
+            pass
+        #if tierThreshold == 'T2':
+        # Everything will be passed to downsample, if no downsample required, function will pass
+        # Need to downsample to reach desired data quality
+        print('T2 NOT implemented. Moving On')
+        pass
+
+
+        # Get reference state vectors and TLEs
+        endTime = pd.to_datetime(observations['obTime'].max()) # get the latest observation time
+        referenceSVs, referenceTLEs, satList, _ = apiI.pullStates(UDL_token,satIDs,int(datasetCode.TimeWindow),'days',end_time=endTime)
+        # pullStates will only return SVs and TLEs for satellites that have info on UDL. satList is list of satIDs that we returned data for in order that they appear
+        # Condider removing satellites for which we have no state data
+
+        # Merge mass and crossSection data into referenceSVs
+        massCrossSection = satelliteData[['satNo', 'mass', 'xSectAvg']].copy()
+        massCrossSection.rename(columns={'xSectAvg': 'crossSection'}, inplace=True)
+        referenceSVs = pd.merge(referenceSVs, massCrossSection, on='satNo', how='left')
+        referenceSVs = referenceSVs.fillna({
+            'mass': 0,
+            'crossSection': 0
+            })
+
+        # raw obs to TLEs
+        # NOTE: This line has not been tested in the driver
+        #TLEdataset = TLEGeneration(observations, referenceSVs)
+        TLEdataset = observations[['id','satNo','ra','declination']].copy() # Dummy dataset to allow saveData to work but bypass TLEgeneration
+
+        # Save dataframes to .csv for easy debugging
+        observations.to_csv("./data/observations_.csv", index=False)
+        referenceSVs.to_csv("./data/referenceSVs_.csv", index=False)
+        referenceTLEs.to_csv("./data/referenceTLEs_.csv", index=False)
+
+        # For each 'bin' (datasetCode), save a dataset to database
+        # Save Created Dataset to a JSON file and save in database
+        output_json = apiI.saveDataset(observations, TLEdataset, referenceSVs , referenceTLEs, './data/output_dataset.json')
+
+
+
+        
+        
+        
+        
+
+    
+
+
+
+
+
+
+
+
+'''
+
+
     
     # Somehow select what kind of dataset user wants
     # TODO: For now, we're just using default data/calibration satellites
@@ -42,7 +130,7 @@ if __name__ == "__main__":
     timeunit = 'hours'
     end_timestamp = 'now'
     
-    '''
+
     api_options = {
         # Source
         "udl": True, 
@@ -78,7 +166,7 @@ if __name__ == "__main__":
         "avg_sat": True,
         "calibration_sat": True
     }
-    '''
+
     
     # Authenticate
     # This is Gabriel's login, future pull from operator
@@ -109,9 +197,9 @@ if __name__ == "__main__":
     
     # Save all data as csv (input into blackbox)
     # Output is in UDL format for now
-    '''
-    Insert format once we make changes
-    '''
+
+    #Insert format once we make changes
+    
     #tr, m = dataM.binTracks(obsTruthData, svTruthData)
     t.mark('Track Binning')
     
@@ -120,11 +208,10 @@ if __name__ == "__main__":
     
     
     output_json = apiI.saveDataset(obsTruthData, dataset, obsTruthData[['id','satNo','ra','declination']],obsTruthData[['id','ra','declination']], svTruthData, elsetTruthData, './data/output_dataset.json')
-    
-    '''
+
     with open('./data/Patrick_obs_output_dataset.json', 'w') as f:
         json.dump(output_json['dataset_obs'], f)
-    '''
+
     
     #o, d, s, e = apiI.loadDataset('./data/output_dataset.json')
     t.mark('Load JSON')
@@ -136,4 +223,4 @@ if __name__ == "__main__":
     #svTruthData.to_csv("./data/ref_orbits.csv", index=False)
     #dataset.to_csv("./data/dataset.csv", index=False)
     
-    # Send to UCTP...
+    # Send to UCTP...'''

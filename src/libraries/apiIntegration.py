@@ -6,7 +6,7 @@ Created on Fri Jun  6 08:51:11 2025
 """
 
 import requests, base64, warnings, pandas as pd, re, datetime, asyncio, aiohttp, time, numpy as np, json
-
+import math
 import orekit
 from orekit.pyhelpers import setup_orekit_curdir
 vm_started = orekit.initVM()
@@ -847,7 +847,33 @@ def pullStates(UDL_token,satIDs,timeframe,timeunit,dt=0.1,end_time='now'):
     elset_data["elset"] = elset_data.apply(lambda row: parseTLE(row['line1'], row['line2']), axis=1)
         
     return sv_data, elset_data, sv_data["satNo"].unique(), time.perf_counter() - start_time
-    
+
+
+
+def safe_serialize_cov_column(df, colname="cov"):
+    def serialize_cov(value):
+        # Already JSON string
+        if isinstance(value, str):
+            return value
+        # NumPy array or Python list
+        elif isinstance(value, (np.ndarray, list)):
+            return json.dumps(np.array(value).tolist())
+        # Missing / NaN values
+        elif isinstance(value, float) and math.isnan(value):
+            return json.dumps(None)  # or "null" in JSON
+        else:
+            raise TypeError(f"Unexpected type in '{colname}': {type(value)} with value {value}")
+
+    df[colname] = [serialize_cov(v) for v in df[colname].values]
+    return df
+
+
+
+
+
+
+
+
 def saveDataset(ref_obs,ref_track,ref_sv,ref_elset,output_path):
     '''
     Saves obtained data to a json file in the format:
@@ -931,7 +957,7 @@ def saveDataset(ref_obs,ref_track,ref_sv,ref_elset,output_path):
     # --------------------------------------------------------------------
     # Set up and serialize orbital data
     # --------------------------------------------------------------------
-    cols_sv = ['satNo', 'xpos', 'ypos', 'zpos', 'xvel', 'yvel', 'zvel', 'epoch','cov_matrix', 'mass', 'crossSection', 'dragCoeff', 'solarRadPressCoeff']
+    cols_sv = ['satNo', 'xpos', 'ypos', 'zpos', 'xvel', 'yvel', 'zvel', 'epoch','cov', 'mass', 'crossSection', 'dragCoeff', 'solarRadPressCoeff']
     cols_elset = ['satNo', 'line1','line2']
 
     orbit_data = pd.merge(
@@ -944,10 +970,16 @@ def saveDataset(ref_obs,ref_track,ref_sv,ref_elset,output_path):
     elset_ids = ref_track.groupby('satNo')['id'].agg(list).to_dict()
     orbit_data['groupedObsIds'] = orbit_data['satNo'].map(obs_ids)
     orbit_data['groupedElsetIds'] = orbit_data['satNo'].map(elset_ids)
-    
-    orbit_data['cov_matrix'] = [
-        json.dumps(arr.tolist()) for arr in orbit_data['cov_matrix'].values
+
+    '''
+    orbit_data['cov'] = [
+        json.dumps(arr.tolist()) for arr in orbit_data['cov'].values
     ]
+    '''
+
+    orbit_data = safe_serialize_cov_column(orbit_data)
+
+
     orbit_data['epoch'] = orbit_data['epoch'].astype(str)
     
     orbit_data_json = orbit_data.to_dict(orient='records')

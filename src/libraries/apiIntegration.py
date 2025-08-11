@@ -850,23 +850,6 @@ def pullStates(UDL_token,satIDs,timeframe,timeunit,dt=0.1,end_time='now'):
 
 
 
-def safe_serialize_cov_column(df, colname="cov"):
-    def serialize_cov(value):
-        # Already JSON string
-        if isinstance(value, str):
-            return value
-        # NumPy array or Python list
-        elif isinstance(value, (np.ndarray, list)):
-            return json.dumps(np.array(value).tolist())
-        # Missing / NaN values
-        elif isinstance(value, float) and math.isnan(value):
-            return json.dumps(None)  # or "null" in JSON
-        else:
-            raise TypeError(f"Unexpected type in '{colname}': {type(value)} with value {value}")
-
-    df[colname] = [serialize_cov(v) for v in df[colname].values]
-    return df
-
 
 
 
@@ -971,13 +954,13 @@ def saveDataset(ref_obs,ref_track,ref_sv,ref_elset,output_path):
     orbit_data['groupedObsIds'] = orbit_data['satNo'].map(obs_ids)
     orbit_data['groupedElsetIds'] = orbit_data['satNo'].map(elset_ids)
 
-    '''
+    
     orbit_data['cov'] = [
-        json.dumps(arr.tolist()) for arr in orbit_data['cov'].values
+        json.dumps(arr) for arr in orbit_data['cov'].values
     ]
-    '''
+    
 
-    orbit_data = safe_serialize_cov_column(orbit_data)
+    #orbit_data = safe_serialize_cov_column(orbit_data)
 
 
     orbit_data['epoch'] = orbit_data['epoch'].astype(str)
@@ -993,9 +976,18 @@ def saveDataset(ref_obs,ref_track,ref_sv,ref_elset,output_path):
         'reference': orbit_data_json
         }
     
-    with open(output_path, 'w') as f:
-        json.dump(output_json, f, indent=2)
     
+    with open('./data/output_dataset.json', 'w') as f:
+        json.dump(
+            output_json,
+            f,
+            indent=2,
+            default=lambda o: o.isoformat() if isinstance(o, pd.Timestamp) else str(o)
+    )
+
+
+
+
     return output_json
 
 def loadDataset(input_path):

@@ -56,7 +56,11 @@ lowObjectCount = 10
 # (set arbitrarily) #
 batchSizeMultiplier = 5
 batchSizeDecayRate = 0.01
+
+# Set slide resolution to zero if point by point (slow) window selection is desired
 slide_resolution = .1
+
+# Create target thresholds list of arbitrary length for dataset checking of a specific iteration
 thresholds = ["T1", "T2", "T2", "T3", "T3", "T3", "T4", "T4", "T4", "T4"]
 
 ## --- Propagator Model --- ##

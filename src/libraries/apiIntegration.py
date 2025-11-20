@@ -14,6 +14,7 @@ setup_orekit_curdir()
 from org.orekit.propagation.analytical.tle import TLE, TLEPropagator
 
 from libraries.dataManipulation import binTracks
+from libraries.generateCov import generateCov
 
 # Because HTTPS is annoying
 def _supressWarn():
@@ -1010,7 +1011,7 @@ def loadDataset(input_path):
 
     # Reconstruct obs_data
     obs_data = pd.DataFrame(data['dataset_obs'])
-    obs_data['obTime'] = pd.to_datetime(obs_data['obTime'])
+    obs_data['obTime'] = pd.to_datetime(obs_data['obTime'],format='mixed')
     
     # Reconstruct track_data
     track_data = pd.DataFrame(data['dataset_elset'])
@@ -1035,9 +1036,10 @@ def loadDataset(input_path):
     ref_track["satNo"] = ref_track["id"].map(elset_id_to_satno)
 
     # Reconstruct ref_sv
+    generateCov(reference)
     ref_sv = reference[['satNo', 'xpos', 'ypos', 'zpos', 'xvel', 'yvel', 'zvel', 'epoch', 'cov_matrix', 'mass', 'crossSection', 'dragCoeff', 'solarRadPressCoeff']].copy()
     ref_sv['epoch'] = pd.to_datetime(ref_sv['epoch'])
-    ref_sv['cov_matrix'] = ref_sv['cov_matrix'].apply(lambda x: np.array(json.loads(x)))
+    #ref_sv['cov_matrix'] = ref_sv['cov_matrix'].apply(lambda x: np.array(json.loads(x)))
 
     # Reconstruct ref_elset
     ref_elset = reference[['satNo', 'line1', 'line2']].copy()

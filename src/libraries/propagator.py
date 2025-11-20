@@ -3,8 +3,18 @@
 Created on Wed Jul 2 2025
 
 @author: Louis Caves & Binyamin Stivi
-"""
+"""    
+'''import os
+import sys
 
+# Change working directory to project root (adjust as needed)
+script_dir = os.path.dirname(os.path.abspath(__file__))
+project_root = os.path.abspath(os.path.join(script_dir, ".."))  # one level up
+os.chdir(project_root)
+
+# Add project root to Python path
+sys.path.append(project_root)'''
+    
 # Import varaibles from config file
 import libraries.config as config
 

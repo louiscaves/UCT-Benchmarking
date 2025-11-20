@@ -211,7 +211,7 @@ def generatePDF(data, output_path = path, path_flag = False):
         y = residual_current["Residuals"]
         x_cov= []
         for i in range(len(x)):
-            x_cov.append(datetime.fromisoformat(x[i]))
+            x_cov.append(datetime.fromisoformat(x[i]).replace(tzinfo=None))
         earliest = min(earliest, min(x_cov))
         latest = max(latest, max(x_cov))
         ax.plot(x_cov, y, marker='o', label= str(j+1) )

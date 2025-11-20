@@ -33,7 +33,10 @@ def _safe_parse_array(x):
     if isinstance(x, (np.ndarray, list)):
         return x
     elif isinstance(x, str):
-        return ast.literal_eval(x)
+        try:
+            return ast.literal_eval(x)
+        except:
+            return np.nan
     return np.nan
 
 def _lower_triangular_to_symmetric(lower_vals):

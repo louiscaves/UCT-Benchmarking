@@ -126,19 +126,19 @@ def createDatasetCodeGUI():
     # Define default dataset parameters for each category
 
     target_objects = {
-        'HAMR': 1,
-        'Close Relative Objects': 1,
-        'Close Apparent Objects': 1,
+        'HAMR': 0,
+        'Close Relative Objects': 0,
+        'Close Apparent Objects': 0,
         'Unspecified': 0,
-        'Calibration': 0
+        'Calibration': 1
     }
 
     object_distribution = [20]
 
     orbital_regime = {
-        'LEO': 0,
-        'MEO': 1,
-        'GEO': 1,
+        'LEO': 1,
+        'MEO': 0,
+        'GEO': 0,
         'HEO': 0,
         'ALL': 0,
         'LMO': 0,
@@ -161,31 +161,31 @@ def createDatasetCodeGUI():
     }
 
     sensor_type = {
-        'Optical': 0,
+        'Optical': 1,
         'Radar': 0,
         'RF': 0,
         'Fusion': 0,
-        'Optical and RF': 1,
+        'Optical and RF': 0,
         'Optical and Radar': 0,
         'Radar and RF': 0,
     }
 
     percent_orbit = {
-        'All Low Coverage': 1,
+        'All Low Coverage': 0,
         'Some Low Coverage': 0,
-        'No Low Coverage': 0
+        'No Low Coverage': 1
     }
 
     period_between_tracks = {
-        'All Long Track Gap': 1,
+        'All Long Track Gap': 0,
         'Some Long Trap Gap': 0,
-        'No Long Track Gap': 0
+        'No Long Track Gap': 1
     }
 
     observation_count = {
-        'All Low Obs Count': 1,
+        'All Low Obs Count': 0,
         'Some Low Obs Count': 0,
-        'No Low Obs Count': 0
+        'No Low Obs Count': 1
     }
 
     total_object_count = {

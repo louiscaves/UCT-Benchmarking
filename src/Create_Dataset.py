@@ -49,7 +49,6 @@ if __name__ == "__main__":
 
     #UDL_token = apiI.UDLTokenGen(Username,Password)
     UDL_token = os.getenv('UDL_TOKEN')
-    UDL_token = "QmlueWFtaW4uc3Rpdmk6UGxlYXNlRzF2ZU1lTW9yZURhdGE="
     bins = windowCheck.windowMain(datasetCodes,UDL_token)
 
     for bin in bins:
@@ -94,13 +93,13 @@ if __name__ == "__main__":
         TLEdataset = observations[['id','satNo','ra','declination']].copy() # Dummy dataset to allow saveData to work but bypass TLEgeneration
 
         # Save dataframes to .csv for easy debugging
-        observations.to_csv("./data/observations_.csv", index=False)
-        referenceSVs.to_csv("./data/referenceSVs_.csv", index=False)
-        referenceTLEs.to_csv("./data/referenceTLEs_.csv", index=False)
+        #observations.to_csv("./data/observations_10_9.csv", index=False)
+        #referenceSVs.to_csv("./data/referenceSVs_10_9.csv", index=False)
+        #referenceTLEs.to_csv("./data/referenceTLEs_10_9.csv", index=False)
 
         # For each 'bin' (datasetCode), save a dataset to database
         # Save Created Dataset to a JSON file and save in database
-        output_json = apiI.saveDataset(observations, TLEdataset, referenceSVs , referenceTLEs, './data/output_dataset.json')
+        output_json = apiI.saveDataset(observations, TLEdataset, referenceSVs , referenceTLEs, './data/output_dataset_1021.json')
 
 
 

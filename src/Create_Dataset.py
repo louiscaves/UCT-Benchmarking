@@ -49,7 +49,7 @@ if __name__ == "__main__":
 
     #UDL_token = apiI.UDLTokenGen(Username,Password)
     UDL_token = os.getenv('UDL_TOKEN')
-    UDL_token = "QmlueWFtaW4uc3Rpdmk6UGxlYXNlRzF2ZU1lTW9yZURhdGE="
+    #UDL_token = "QmlueWFtaW4uc3Rpdmk6UGxlYXNlRzF2ZU1lTW9yZURhdGE="
     bins = windowCheck.windowMain(datasetCodes,UDL_token)
 
     for bin in bins:

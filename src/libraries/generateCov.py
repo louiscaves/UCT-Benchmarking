@@ -9,20 +9,17 @@ import numpy as np
 import pandas as pd
 import ast
 
-from orekit.pyhelpers import JArray_double2D
-
 # Import Orekit
-import orekit
-from orekit.pyhelpers import setup_orekit_curdir
+import orekit_jpype as orekit
+from orekit_jpype.pyhelpers import JArray_double2D
+#from orekit.pyhelpers import setup_orekit_curdir
 from org.orekit.utils import PVCoordinates
 from org.orekit.orbits import EquinoctialOrbit, PositionAngleType
 from org.orekit.time import AbsoluteDate, DateComponents, TimeComponents, TimeScalesFactory
 from org.orekit.frames import FramesFactory
 from org.orekit.bodies import CelestialBodyFactory
-from orekit import JArray_double
+from orekit_jpype import JArray_double
 
-orekit.initVM()
-setup_orekit_curdir()
 FRAME = FramesFactory.getEME2000()
 earth = CelestialBodyFactory.getEarth()
 MU_EARTH = earth.getGM()

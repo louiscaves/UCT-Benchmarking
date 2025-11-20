@@ -16,10 +16,11 @@ from libraries.gauss import gaussSorter
 
 
 #initialize orekit and JVM
-import orekit
-orekit.initVM()
+#import orekit
+#orekit.initVM()
+import orekit_jpype as orekit
 
-from orekit.pyhelpers import setup_orekit_curdir, absolutedate_to_datetime
+from orekit_jpype.pyhelpers import setup_orekit_curdir, absolutedate_to_datetime
 setup_orekit_curdir()
 
 from org.orekit.frames import FramesFactory, TopocentricFrame

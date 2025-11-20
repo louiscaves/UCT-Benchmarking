@@ -7,10 +7,19 @@ Created on Fri Jun  6 08:51:11 2025
 
 import requests, base64, warnings, pandas as pd, re, datetime, asyncio, aiohttp, time, numpy as np, json
 import math
-import orekit
-from orekit.pyhelpers import setup_orekit_curdir
+import os
+
+# initialize orekit and JVM
+# - This must be done only once per program execution -
+# - If orekit is already initialized, these lines will have no effect -
+# - Using orekit_jpype as it is better maintained -
+# - Expecting OREKIT_DATA_PATH environment variable to be set -
+import orekit_jpype as orekit
 vm_started = orekit.initVM()
-setup_orekit_curdir()
+from orekit_jpype.pyhelpers import setup_orekit_curdir
+orekit_data_path = os.getenv("OREKIT_DATA_PATH", "./orekit-data-main")
+setup_orekit_curdir(orekit_data_path)
+
 from org.orekit.propagation.analytical.tle import TLE, TLEPropagator
 
 from libraries.dataManipulation import binTracks

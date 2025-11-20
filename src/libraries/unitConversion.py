@@ -11,13 +11,14 @@ import numpy as np
 import os
 from libraries.generateCov import generateCov
 
-import orekit
-from orekit.pyhelpers import setup_orekit_curdir
-orekit.initVM()
-setup_orekit_curdir()
+#import orekit
+import orekit_jpype as orekit
+#from orekit.pyhelpers import setup_orekit_curdir
+#orekit.initVM()
+#setup_orekit_curdir()
 from org.orekit.frames import FramesFactory
-from orekit import JArray_double
-from orekit.pyhelpers import JArray
+from orekit_jpype import JArray_double
+from orekit_jpype.pyhelpers import JArray
 from org.orekit.time import AbsoluteDate
 from org.orekit.utils import PVCoordinates
 from org.hipparchus.geometry.euclidean.threed import Vector3D
